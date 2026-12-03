@@ -1,6 +1,6 @@
 """Plain-text report/log persistence helpers."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 
@@ -10,12 +10,19 @@ def write_text_summary(filepath: Path, dataset: dict) -> Path:
     lines = [
         "====================================================================",
         "SMART AGRICULTURE & CROP MARKET INTELLIGENCE SYSTEM - TEXT LEDGER",
-        f"Generated UTC: {datetime.now(timezone.utc).isoformat(timespec='seconds')}",
+        f"Generated UTC: {datetime.now(UTC).isoformat(timespec='seconds')}",
         "====================================================================",
         "",
     ]
 
-    for section in ("farmers", "lands", "crops", "cultivations", "weather_soil", "market_prices"):
+    for section in (
+        "farmers",
+        "lands",
+        "crops",
+        "cultivations",
+        "weather_soil",
+        "market_prices",
+    ):
         rows = dataset.get(section, [])
         lines.append(f"[{section.upper()}] Total Records: {len(rows)}")
         lines.append("-" * 68)

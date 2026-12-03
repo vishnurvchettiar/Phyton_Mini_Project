@@ -5,7 +5,7 @@ from scraper.price_scraper import fetch_market_prices
 from scraper.weather_scraper import fetch_live_weather
 
 __all__ = [
+    "fetch_agri_advisories",
     "fetch_live_weather",
     "fetch_market_prices",
-    "fetch_agri_advisories",
 ]

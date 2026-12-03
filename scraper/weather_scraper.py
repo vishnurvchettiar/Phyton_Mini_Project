@@ -1,6 +1,6 @@
 """Live agricultural weather extractor (Open-Meteo public API + cached/sample fallback)."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import requests
 
@@ -68,15 +68,19 @@ def fetch_live_weather(force_refresh: bool = False) -> dict:
             f"&current=temperature_2m,relative_humidity_2m,precipitation,wind_speed_10m"
         )
         try:
-            resp = requests.get(url, headers={"User-Agent": USER_AGENT}, timeout=6)
+            resp = requests.get(url, headers={"User-Agent": USER_AGENT}, timeout=3)
             resp.raise_for_status()
             current = resp.json().get("current", {})
             results.append(
                 {
                     "district": hub["district"],
                     "state": hub["state"],
-                    "temperature_c": round(float(current.get("temperature_2m", 26.0)), 1),
-                    "humidity_pct": round(float(current.get("relative_humidity_2m", 60.0)), 1),
+                    "temperature_c": round(
+                        float(current.get("temperature_2m", 26.0)), 1
+                    ),
+                    "humidity_pct": round(
+                        float(current.get("relative_humidity_2m", 60.0)), 1
+                    ),
                     "rainfall_mm": round(float(current.get("precipitation", 0.0)), 2),
                     "wind_kmh": round(float(current.get("wind_speed_10m", 8.0)), 1),
                     "source": "open-meteo-live",
@@ -88,13 +92,13 @@ def fetch_live_weather(force_refresh: bool = False) -> dict:
     if results:
         write_cache("weather_updates", results, source="open-meteo-live")
         return {
-            "cached_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "cached_at": datetime.now(UTC).isoformat(timespec="seconds"),
             "source": "open-meteo-live",
             "data": results,
         }
 
     return {
-        "cached_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "cached_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "source": "fallback-sample",
         "data": FALLBACK_WEATHER,
     }

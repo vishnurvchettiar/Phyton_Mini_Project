@@ -4,7 +4,17 @@ import io
 import os
 import zipfile
 
-from flask import Flask, flash, jsonify, redirect, render_template, request, send_file, url_for
+from flask import (
+    Flask,
+    flash,
+    jsonify,
+    redirect,
+    render_template,
+    request,
+    send_file,
+    url_for,
+)
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 import config
 from analysis import (
@@ -24,6 +34,7 @@ from storage import AgriDataManager
 from validators import ValidationError
 
 app = Flask(__name__)
+app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 app.secret_key = os.environ.get("SECRET_KEY", "smart-agri-group6-dev-key")
 
 data_manager = AgriDataManager()
@@ -60,10 +71,15 @@ def farmers_page():
         try:
             if action == "add_farmer":
                 farmer = data_manager.add_farmer(request.form.to_dict())
-                flash(f"Farmer {farmer.farmer_id} ({farmer.name}) saved across all 4 formats.", "success")
+                flash(
+                    f"Farmer {farmer.farmer_id} ({farmer.name}) saved across all 4 formats.",
+                    "success",
+                )
             elif action == "add_land":
                 land = data_manager.add_land(request.form.to_dict())
-                flash(f"Land parcel {land.land_id} linked to {land.farmer_id}.", "success")
+                flash(
+                    f"Land parcel {land.land_id} linked to {land.farmer_id}.", "success"
+                )
         except ValidationError as exc:
             flash(f"Validation failed: {exc}", "error")
         return redirect(url_for("farmers_page"))
@@ -86,11 +102,17 @@ def crops_page():
                 flash(f"Crop {crop.crop_code} ({crop.crop_name}) added.", "success")
             elif action == "add_cultivation":
                 rec = data_manager.add_cultivation(request.form.to_dict())
-                flash(f"Cultivation {rec.record_id} recorded & added {rec.yield_kg} kg to inventory.", "success")
+                flash(
+                    f"Cultivation {rec.record_id} recorded & added {rec.yield_kg} kg to inventory.",
+                    "success",
+                )
             elif action == "undo_stock":
                 reverted = data_manager.inventory.undo_last_transaction()
                 if reverted:
-                    flash(f"Undo stack popped: {reverted['action']} {reverted['quantity_kg']} kg of {reverted['crop_code']}.", "info")
+                    flash(
+                        f"Undo stack popped: {reverted['action']} {reverted['quantity_kg']} kg of {reverted['crop_code']}.",
+                        "info",
+                    )
                 else:
                     flash("Transaction stack is empty.", "info")
             elif action == "enqueue_dispatch":
@@ -100,11 +122,17 @@ def crops_page():
                     market_name=request.form.get("market_name", ""),
                     quantity_kg=float(request.form.get("quantity_kg", 0)),
                 )
-                flash(f"Queued dispatch {order.order_id} ({order.quantity_kg} kg -> {order.market_name}).", "success")
+                flash(
+                    f"Queued dispatch {order.order_id} ({order.quantity_kg} kg -> {order.market_name}).",
+                    "success",
+                )
             elif action == "process_dispatch":
                 processed = data_manager.inventory.process_next_dispatch()
                 if processed:
-                    flash(f"Dispatched {processed.order_id}: {processed.quantity_kg} kg to {processed.market_name}.", "success")
+                    flash(
+                        f"Dispatched {processed.order_id}: {processed.quantity_kg} kg to {processed.market_name}.",
+                        "success",
+                    )
                 else:
                     flash("Dispatch FIFO queue is empty.", "info")
         except (ValidationError, ValueError) as exc:
@@ -189,7 +217,9 @@ def analysis_page():
     """Display NumPy & Pandas yield, weather correlation, and market spread analytics."""
     yield_data = analyze_crop_yields(data_manager.cultivations, data_manager.crops)
     weather_data = analyze_weather_and_soil(data_manager.weather_soil)
-    correlation = correlate_weather_with_yield(data_manager.cultivations, data_manager.weather_soil)
+    correlation = correlate_weather_with_yield(
+        data_manager.cultivations, data_manager.weather_soil
+    )
     market_data = analyze_market_prices(data_manager.market_prices)
     return render_template(
         "analysis.html",
@@ -236,7 +266,12 @@ def download_format(fmt: str):
                 if path.exists():
                     zf.write(path, arcname=f"{name}.csv")
         mem.seek(0)
-        return send_file(mem, mimetype="application/zip", as_attachment=True, download_name="agri_csv_bundle.zip")
+        return send_file(
+            mem,
+            mimetype="application/zip",
+            as_attachment=True,
+            download_name="agri_csv_bundle.zip",
+        )
 
     if fmt == "json":
         return send_file(config.JSON_DATA_FILE, as_attachment=True)
@@ -255,7 +290,9 @@ def api_summary():
     """JSON API summary endpoint for programmatic verification."""
     return jsonify(
         {
-            "kpis": analyze_crop_yields(data_manager.cultivations, data_manager.crops)["kpis"],
+            "kpis": analyze_crop_yields(data_manager.cultivations, data_manager.crops)[
+                "kpis"
+            ],
             "inventory": data_manager.inventory.snapshot(),
             "counts": {
                 "farmers": len(data_manager.farmers),
@@ -270,5 +307,6 @@ def api_summary():
 
 
 if __name__ == "__main__":
-    port = int(os.environ.get("PORT", 5000))
-    app.run(host="0.0.0.0", port=port, debug=True)
+    port = int(os.environ.get("PORT", "5000"))
+    debug_mode = os.environ.get("FLASK_DEBUG", "1") == "1"
+    app.run(host="0.0.0.0", port=port, debug=debug_mode)

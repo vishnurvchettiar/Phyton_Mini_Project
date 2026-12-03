@@ -1,6 +1,6 @@
 """Market price HTML/table extractor using BeautifulSoup with robots.txt check and fallback."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from bs4 import BeautifulSoup
 
@@ -27,7 +27,7 @@ def parse_market_html(html: str, source_label: str = "html-parser") -> list[dict
     """Parse crop price rows from an HTML table using BeautifulSoup."""
     soup = BeautifulSoup(html, "html.parser")
     rows: list[dict] = []
-    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    today = datetime.now(UTC).strftime("%Y-%m-%d")
 
     for idx, tr in enumerate(soup.select("table tbody tr"), start=1):
         cells = [td.get_text(strip=True) for td in tr.find_all("td")]
@@ -52,7 +52,9 @@ def parse_market_html(html: str, source_label: str = "html-parser") -> list[dict
     return rows
 
 
-def fetch_market_prices(source_url: str | None = None, force_refresh: bool = False) -> dict:
+def fetch_market_prices(
+    source_url: str | None = None, force_refresh: bool = False
+) -> dict:
     """Extract crop prices from a permitted webpage or fall back to cached/sample HTML."""
     if not force_refresh and not source_url:
         cached = read_cache("market_prices_web", ttl_minutes=180)
@@ -66,15 +68,17 @@ def fetch_market_prices(source_url: str | None = None, force_refresh: bool = Fal
             if parsed:
                 write_cache("market_prices_web", parsed, source=source_url)
                 return {
-                    "cached_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                    "cached_at": datetime.now(UTC).isoformat(timespec="seconds"),
                     "source": source_url,
                     "data": parsed,
                 }
 
-    fallback_rows = parse_market_html(SAMPLE_MARKET_HTML, source_label="bs4-sample-feed")
+    fallback_rows = parse_market_html(
+        SAMPLE_MARKET_HTML, source_label="bs4-sample-feed"
+    )
     write_cache("market_prices_web", fallback_rows, source="bs4-sample-feed")
     return {
-        "cached_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "cached_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "source": "bs4-sample-feed",
         "data": fallback_rows,
     }

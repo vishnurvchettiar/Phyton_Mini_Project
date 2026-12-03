@@ -1,12 +1,20 @@
 """Crop-wise, season-wise, and market-wise report builders plus Matplotlib charts."""
 
+import threading
+
 import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
+_CHART_LOCK = threading.Lock()
+
 import config
-from analysis import analyze_crop_yields, analyze_market_prices, analyze_weather_and_soil
+from analysis import (
+    analyze_crop_yields,
+    analyze_market_prices,
+    analyze_weather_and_soil,
+)
 
 
 def build_crop_wise_report(data_manager) -> dict:
@@ -24,13 +32,19 @@ def build_crop_wise_report(data_manager) -> dict:
         rows.append(
             {
                 **item,
-                "current_stock_kg": round(data_manager.inventory.stock_by_crop.get(code, 0.0), 2),
+                "current_stock_kg": round(
+                    data_manager.inventory.stock_by_crop.get(code, 0.0), 2
+                ),
                 "avg_market_price": m_info.get("avg_price", 0.0),
                 "best_market": b_info.get("best_market", "N/A"),
                 "best_price": b_info.get("best_price_per_quintal", 0.0),
             }
         )
-    return {"title": "Crop-Wise Production & Market Report", "rows": rows, "kpis": yield_data["kpis"]}
+    return {
+        "title": "Crop-Wise Production & Market Report",
+        "rows": rows,
+        "kpis": yield_data["kpis"],
+    }
 
 
 def build_season_wise_report(data_manager) -> dict:
@@ -65,6 +79,12 @@ def build_market_wise_report(data_manager) -> dict:
 
 def generate_matplotlib_charts(data_manager) -> dict[str, str]:
     """Render and save crop, season, and market charts into static/charts/."""
+    with _CHART_LOCK:
+        return _render_matplotlib_charts(data_manager)
+
+
+def _render_matplotlib_charts(data_manager) -> dict[str, str]:
+    """Thread-locked helper that writes PNG charts into static/charts/."""
     config.CHARTS_DIR.mkdir(parents=True, exist_ok=True)
     yield_data = analyze_crop_yields(data_manager.cultivations, data_manager.crops)
     market_data = analyze_market_prices(data_manager.market_prices)
@@ -96,7 +116,9 @@ def generate_matplotlib_charts(data_manager) -> dict[str, str]:
     if season_rows:
         labels = [r["season"] for r in season_rows]
         values = [r["avg_yield_per_ha"] for r in season_rows]
-        bars = ax.bar(labels, values, color=["#40916c", "#d4a373", "#52b788"][: len(labels)])
+        bars = ax.bar(
+            labels, values, color=["#40916c", "#d4a373", "#52b788"][: len(labels)]
+        )
         ax.bar_label(bars, fmt="%.0f", padding=3, fontsize=9)
     ax.set_title("Season-Wise Average Yield (kg/ha)", fontsize=12, fontweight="bold")
     ax.set_ylabel("Avg Yield (kg / ha)")
@@ -115,7 +137,9 @@ def generate_matplotlib_charts(data_manager) -> dict[str, str]:
         values = [r["avg_price_per_quintal"] for r in market_rows]
         bars = ax.barh(labels[::-1], values[::-1], color="#bc6c25")
         ax.bar_label(bars, fmt="%.0f", padding=3, fontsize=8)
-    ax.set_title("Market-Wise Average Price (INR / Quintal)", fontsize=12, fontweight="bold")
+    ax.set_title(
+        "Market-Wise Average Price (INR / Quintal)", fontsize=12, fontweight="bold"
+    )
     ax.set_xlabel("Avg Price (INR / Quintal)")
     ax.grid(axis="x", linestyle="--", alpha=0.35)
     fig.tight_layout()

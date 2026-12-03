@@ -1,7 +1,7 @@
 """Polite scraping utilities: robots.txt verification, HTTP session, and JSON caching."""
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlparse
 from urllib.robotparser import RobotFileParser
@@ -13,13 +13,17 @@ import config
 USER_AGENT = "SmartAgriMiniProjectBot/1.0 (+educational-academic-project)"
 
 
-def is_allowed_by_robots(url: str, user_agent: str = USER_AGENT, timeout: int = 5) -> bool:
+def is_allowed_by_robots(
+    url: str, user_agent: str = USER_AGENT, timeout: int = 5
+) -> bool:
     """Check robots.txt for the target URL before sending automated HTTP requests."""
     parsed = urlparse(url)
     robots_url = f"{parsed.scheme}://{parsed.netloc}/robots.txt"
     rp = RobotFileParser()
     try:
-        resp = requests.get(robots_url, headers={"User-Agent": user_agent}, timeout=timeout)
+        resp = requests.get(
+            robots_url, headers={"User-Agent": user_agent}, timeout=timeout
+        )
         if resp.status_code == 200:
             rp.parse(resp.text.splitlines())
             return rp.can_fetch(user_agent, url)
@@ -49,7 +53,7 @@ def read_cache(cache_name: str, ttl_minutes: int = 180) -> dict | None:
     try:
         payload = json.loads(cache_path.read_text(encoding="utf-8"))
         cached_at = datetime.fromisoformat(payload["cached_at"])
-        if datetime.now(timezone.utc) - cached_at <= timedelta(minutes=ttl_minutes):
+        if datetime.now(UTC) - cached_at <= timedelta(minutes=ttl_minutes):
             return payload
     except (OSError, KeyError, ValueError, json.JSONDecodeError):
         return None
@@ -61,9 +65,11 @@ def write_cache(cache_name: str, data: object, source: str) -> Path:
     cache_path: Path = config.SCRAPER_CACHE_DIR / f"{cache_name}.json"
     cache_path.parent.mkdir(parents=True, exist_ok=True)
     payload = {
-        "cached_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "cached_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "source": source,
         "data": data,
     }
-    cache_path.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
+    cache_path.write_text(
+        json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
     return cache_path

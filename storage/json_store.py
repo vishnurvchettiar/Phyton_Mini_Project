@@ -1,7 +1,7 @@
 """JSON storage helpers for structured agricultural datasets."""
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 
@@ -9,7 +9,7 @@ def write_json_records(filepath: Path, dataset: dict) -> Path:
     """Persist the complete agricultural dataset dictionary as formatted JSON."""
     filepath.parent.mkdir(parents=True, exist_ok=True)
     payload = {
-        "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "records": dataset,
     }
     try:

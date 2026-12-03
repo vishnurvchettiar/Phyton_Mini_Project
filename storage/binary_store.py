@@ -60,7 +60,9 @@ def save_market_struct(filepath: Path, market_rows: list[dict]) -> Path:
                 handle.write(packed)
         return filepath
     except (OSError, struct.error, KeyError, ValueError) as exc:
-        raise RuntimeError(f"Failed to pack binary market file {filepath}: {exc}") from exc
+        raise RuntimeError(
+            f"Failed to pack binary market file {filepath}: {exc}"
+        ) from exc
 
 
 def load_market_struct(filepath: Path) -> list[dict]:
@@ -81,7 +83,9 @@ def load_market_struct(filepath: Path) -> list[dict]:
                 chunk = handle.read(MARKET_RECORD_STRUCT.size)
                 if len(chunk) < MARKET_RECORD_STRUCT.size:
                     break
-                p_id, c_code, m_name, price, arrivals, r_date = MARKET_RECORD_STRUCT.unpack(chunk)
+                p_id, c_code, m_name, price, arrivals, r_date = (
+                    MARKET_RECORD_STRUCT.unpack(chunk)
+                )
                 records.append(
                     {
                         "price_id": _decode_fixed(p_id),
@@ -94,4 +98,6 @@ def load_market_struct(filepath: Path) -> list[dict]:
                 )
             return records
     except (OSError, struct.error, ValueError) as exc:
-        raise RuntimeError(f"Failed to unpack binary market file {filepath}: {exc}") from exc
+        raise RuntimeError(
+            f"Failed to unpack binary market file {filepath}: {exc}"
+        ) from exc

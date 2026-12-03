@@ -20,7 +20,9 @@ def write_csv_records(filepath: Path, fieldnames: list[str], rows: list[dict]) -
     filepath.parent.mkdir(parents=True, exist_ok=True)
     try:
         with filepath.open("w", encoding="utf-8", newline="") as handle:
-            writer = csv.DictWriter(handle, fieldnames=fieldnames, extrasaction="ignore")
+            writer = csv.DictWriter(
+                handle, fieldnames=fieldnames, extrasaction="ignore"
+            )
             writer.writeheader()
             for row in rows:
                 writer.writerow(row)

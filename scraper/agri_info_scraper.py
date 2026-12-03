@@ -1,6 +1,6 @@
 """Agricultural advisory & seasonal crop bulletin extractor using BeautifulSoup."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from bs4 import BeautifulSoup
 
@@ -64,7 +64,7 @@ def fetch_agri_advisories(source_url: str | None = None) -> dict:
             if parsed:
                 write_cache("agri_advisories", parsed, source=source_url)
                 return {
-                    "cached_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                    "cached_at": datetime.now(UTC).isoformat(timespec="seconds"),
                     "source": source_url,
                     "data": parsed,
                 }
@@ -72,7 +72,7 @@ def fetch_agri_advisories(source_url: str | None = None) -> dict:
     advisories = parse_advisories_html(SAMPLE_ADVISORY_HTML)
     write_cache("agri_advisories", advisories, source="bs4-advisory-feed")
     return {
-        "cached_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "cached_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "source": "bs4-advisory-feed",
         "data": advisories,
     }

@@ -1,6 +1,11 @@
 """Tests for CSV, JSON, Text, Pickle, and Struct Binary storage (Member 2)."""
 
-from storage.binary_store import load_market_struct, load_pickle, save_market_struct, save_pickle
+from storage.binary_store import (
+    load_market_struct,
+    load_pickle,
+    save_market_struct,
+    save_pickle,
+)
 from storage.csv_store import read_csv_records, write_csv_records
 from storage.json_store import read_json_records, write_json_records
 from storage.text_store import read_text_summary, write_text_summary

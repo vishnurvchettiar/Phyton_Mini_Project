@@ -23,7 +23,9 @@ def _to_cultivation_df(cultivations: list, crops: list | None = None) -> pd.Data
         )
 
     df = pd.DataFrame(rows)
-    df["area_planted_ha"] = pd.to_numeric(df["area_planted_ha"], errors="coerce").fillna(0.0)
+    df["area_planted_ha"] = pd.to_numeric(
+        df["area_planted_ha"], errors="coerce"
+    ).fillna(0.0)
     df["yield_kg"] = pd.to_numeric(df["yield_kg"], errors="coerce").fillna(0.0)
     df["yield_per_ha"] = np.where(
         df["area_planted_ha"] > 0,
@@ -66,7 +68,7 @@ def compute_overall_kpis(cultivations: list, crops: list | None = None) -> dict:
     )
 
     return {
-        "total_records": int(len(df)),
+        "total_records": len(df),
         "total_production_kg": round(total_prod, 2),
         "total_area_ha": round(total_area, 2),
         "mean_yield_per_ha": round(float(np.mean(yield_arr)), 2),
@@ -80,7 +82,12 @@ def analyze_crop_yields(cultivations: list, crops: list | None = None) -> dict:
     """Return crop-wise, season-wise, and farmer-wise production tables via Pandas groupby."""
     df = _to_cultivation_df(cultivations, crops)
     if df.empty:
-        return {"by_crop": [], "by_season": [], "by_farmer": [], "kpis": compute_overall_kpis([])}
+        return {
+            "by_crop": [],
+            "by_season": [],
+            "by_farmer": [],
+            "kpis": compute_overall_kpis([]),
+        }
 
     by_crop = (
         df.groupby(["crop_code", "crop_name"], as_index=False)
@@ -93,7 +100,12 @@ def analyze_crop_yields(cultivations: list, crops: list | None = None) -> dict:
         )
         .sort_values("total_yield_kg", ascending=False)
     )
-    for col in ("total_area_ha", "total_yield_kg", "avg_yield_per_ha", "max_yield_per_ha"):
+    for col in (
+        "total_area_ha",
+        "total_yield_kg",
+        "avg_yield_per_ha",
+        "max_yield_per_ha",
+    ):
         by_crop[col] = by_crop[col].round(2)
 
     by_season = (

@@ -66,7 +66,9 @@ def validate_price_record(price_per_quintal: object, arrivals_tonnes: object) ->
     """Validate numeric market price (> 0) and arrivals (>= 0)."""
     p_str = str(price_per_quintal).strip()
     a_str = str(arrivals_tonnes).strip()
-    if not PATTERNS["positive_decimal"].match(p_str) or not PATTERNS["positive_decimal"].match(a_str):
+    if not PATTERNS["positive_decimal"].match(p_str) or not PATTERNS[
+        "positive_decimal"
+    ].match(a_str):
         return False
     return float(p_str) > 0 and float(a_str) >= 0
 
@@ -145,7 +147,10 @@ def validate_cultivation_payload(data: dict) -> tuple[bool, list[str]]:
         errors.append("Harvest date must be a valid YYYY-MM-DD date.")
     if validate_date(sow) and validate_date(har) and har < sow:
         errors.append("Harvest date cannot precede sowing date.")
-    for num_field, label in (("area_planted_ha", "Planted area"), ("yield_kg", "Yield (kg)")):
+    for num_field, label in (
+        ("area_planted_ha", "Planted area"),
+        ("yield_kg", "Yield (kg)"),
+    ):
         val = str(data.get(num_field, "")).strip()
         if not PATTERNS["positive_decimal"].match(val) or float(val) <= 0:
             errors.append(f"{label} must be a positive number.")
@@ -155,7 +160,9 @@ def validate_cultivation_payload(data: dict) -> tuple[bool, list[str]]:
 def validate_weather_payload(data: dict) -> tuple[bool, list[str]]:
     """Validate weather and soil observation fields."""
     errors: list[str] = []
-    if not PATTERNS["observation_id"].match(str(data.get("observation_id", "")).strip().upper()):
+    if not PATTERNS["observation_id"].match(
+        str(data.get("observation_id", "")).strip().upper()
+    ):
         errors.append("Observation ID must match OBS-XXXX.")
     if len(str(data.get("district", "")).strip()) < 2:
         errors.append("District is required.")
@@ -164,9 +171,17 @@ def validate_weather_payload(data: dict) -> tuple[bool, list[str]]:
     if not validate_date(data.get("date", "")):
         errors.append("Date must be a valid YYYY-MM-DD date.")
     ph_str = str(data.get("soil_ph", "")).strip()
-    if not PATTERNS["positive_decimal"].match(ph_str) or not (0.0 <= float(ph_str) <= 14.0):
+    if not PATTERNS["positive_decimal"].match(ph_str) or not (
+        0.0 <= float(ph_str) <= 14.0
+    ):
         errors.append("Soil pH must be between 0.0 and 14.0.")
-    for field in ("rainfall_mm", "humidity_pct", "nitrogen_kg_ha", "phosphorus_kg_ha", "potassium_kg_ha"):
+    for field in (
+        "rainfall_mm",
+        "humidity_pct",
+        "nitrogen_kg_ha",
+        "phosphorus_kg_ha",
+        "potassium_kg_ha",
+    ):
         val = str(data.get(field, "")).strip()
         if not PATTERNS["positive_decimal"].match(val):
             errors.append(f"{field.replace('_', ' ').title()} must be non-negative.")
@@ -189,8 +204,12 @@ def validate_market_payload(data: dict) -> tuple[bool, list[str]]:
         errors.append("Market name is required.")
     if len(str(data.get("state", "")).strip()) < 2:
         errors.append("State is required.")
-    if not validate_price_record(data.get("price_per_quintal", ""), data.get("arrivals_tonnes", "")):
-        errors.append("Price per quintal (> 0) and arrivals (>= 0) must be valid decimals.")
+    if not validate_price_record(
+        data.get("price_per_quintal", ""), data.get("arrivals_tonnes", "")
+    ):
+        errors.append(
+            "Price per quintal (> 0) and arrivals (>= 0) must be valid decimals."
+        )
     if not validate_date(data.get("recorded_date", "")):
         errors.append("Recorded date must be a valid YYYY-MM-DD date.")
     return (len(errors) == 0, errors)

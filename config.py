@@ -30,8 +30,22 @@ STRUCT_MARKET_FILE = DATA_DIR / "market_records.bin"
 
 CSV_SCHEMAS = {
     "farmers": ["farmer_id", "name", "phone", "email", "village", "district", "state"],
-    "lands": ["land_id", "farmer_id", "area_hectares", "soil_type", "irrigation_type", "location"],
-    "crops": ["crop_code", "crop_name", "category", "season", "duration_days", "ideal_temp_c"],
+    "lands": [
+        "land_id",
+        "farmer_id",
+        "area_hectares",
+        "soil_type",
+        "irrigation_type",
+        "location",
+    ],
+    "crops": [
+        "crop_code",
+        "crop_name",
+        "category",
+        "season",
+        "duration_days",
+        "ideal_temp_c",
+    ],
     "cultivations": [
         "record_id",
         "farmer_id",

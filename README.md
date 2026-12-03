@@ -93,14 +93,15 @@ See [`CONTRIBUTORS.md`](CONTRIBUTORS.md) for the exact Git branch & Pull Request
 
 ## Deploying to Render
 
-This repository is pre-configured with [`render.yaml`](render.yaml) and `gunicorn`:
+This repository is pre-configured with [`render.yaml`](render.yaml), [`Procfile`](Procfile), and `gunicorn`:
 
 1. Push the repository to GitHub.
-2. On [Render](https://render.com), click **New + -> Web Service** and connect `vishnurvchettiar/Phyton_Mini_Project`.
+2. On [Render](https://render.com), click **New + -> Blueprint** (or **New + -> Web Service**) and connect `vishnurvchettiar/Phyton_Mini_Project`.
 3. Render automatically detects `render.yaml`, or use:
-   - **Build Command:** `pip install -r requirements.txt`
-   - **Start Command:** `gunicorn app:app`
-   - **Environment Variable:** `PYTHON_VERSION=3.11.9`
+   - **Build Command:** `pip install --upgrade pip && pip install -r requirements.txt`
+   - **Start Command:** `gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 120`
+   - **Health Check Path:** `/api/summary`
+   - **Environment Variables:** `PYTHON_VERSION=3.11.9`, `FLASK_DEBUG=0`, `MPLCONFIGDIR=/tmp/matplotlib`, `SECRET_KEY` (auto-generated)
 4. **Free Plan Notes:**
    - Render's free tier sleeps after ~15 minutes of inactivity (first load takes 30–60s).
    - Free-tier filesystem storage is ephemeral: seed datasets in `data/` load on boot and runtime additions persist until the next redeploy/restart.

@@ -2,7 +2,7 @@
 
 from collections import deque
 from dataclasses import asdict, dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 
 @dataclass
@@ -49,7 +49,9 @@ class CropInventoryManager:
         for rec in cultivations:
             code = rec.crop_code if hasattr(rec, "crop_code") else rec["crop_code"]
             qty = float(rec.yield_kg if hasattr(rec, "yield_kg") else rec["yield_kg"])
-            self.add_stock(code, qty, note=f"Harvest sync ({getattr(rec, 'record_id', 'seed')})")
+            self.add_stock(
+                code, qty, note=f"Harvest sync ({getattr(rec, 'record_id', 'seed')})"
+            )
 
         for price in market_prices:
             item = price.to_dict() if hasattr(price, "to_dict") else dict(price)
@@ -58,13 +60,17 @@ class CropInventoryManager:
             self.active_markets.add(item["market_name"])
             self.available_crop_codes.add(code)
 
-    def add_stock(self, crop_code: str, quantity_kg: float, note: str = "Manual stock in") -> None:
+    def add_stock(
+        self, crop_code: str, quantity_kg: float, note: str = "Manual stock in"
+    ) -> None:
         """Add crop quantity to inventory and push an audit entry onto the LIFO stack."""
         code = crop_code.strip().upper()
         if quantity_kg <= 0:
             raise ValueError("Stock quantity must be positive.")
 
-        self.stock_by_crop[code] = round(self.stock_by_crop.get(code, 0.0) + quantity_kg, 2)
+        self.stock_by_crop[code] = round(
+            self.stock_by_crop.get(code, 0.0) + quantity_kg, 2
+        )
         self.available_crop_codes.add(code)
         self.transaction_stack.append(
             {
@@ -72,7 +78,7 @@ class CropInventoryManager:
                 "crop_code": code,
                 "quantity_kg": round(quantity_kg, 2),
                 "note": note,
-                "timestamp": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                "timestamp": datetime.now(UTC).isoformat(timespec="seconds"),
             }
         )
 
@@ -94,21 +100,25 @@ class CropInventoryManager:
             self.available_crop_codes.add(code)
         return last_tx
 
-    def enqueue_dispatch(self, order_id: str, crop_code: str, market_name: str, quantity_kg: float) -> DispatchOrder:
+    def enqueue_dispatch(
+        self, order_id: str, crop_code: str, market_name: str, quantity_kg: float
+    ) -> DispatchOrder:
         """Enqueue a crop dispatch order into the FIFO queue after stock validation."""
         code = crop_code.strip().upper()
         available = self.stock_by_crop.get(code, 0.0)
         if quantity_kg <= 0:
             raise ValueError("Dispatch quantity must be positive.")
         if quantity_kg > available:
-            raise ValueError(f"Insufficient stock for {code}: available {available} kg, requested {quantity_kg} kg.")
+            raise ValueError(
+                f"Insufficient stock for {code}: available {available} kg, requested {quantity_kg} kg."
+            )
 
         order = DispatchOrder(
             order_id=order_id.strip().upper(),
             crop_code=code,
             market_name=market_name.strip(),
             quantity_kg=round(quantity_kg, 2),
-            created_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            created_at=datetime.now(UTC).isoformat(timespec="seconds"),
         )
         self.dispatch_queue.append(order)
         self.active_markets.add(order.market_name)
@@ -137,7 +147,7 @@ class CropInventoryManager:
                 "crop_code": order.crop_code,
                 "quantity_kg": order.quantity_kg,
                 "note": f"Dispatched {order.order_id} to {order.market_name}",
-                "timestamp": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                "timestamp": datetime.now(UTC).isoformat(timespec="seconds"),
             }
         )
         return order

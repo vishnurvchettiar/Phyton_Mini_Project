@@ -48,7 +48,9 @@ def run_cli() -> None:
         if choice == "1":
             print(f"\nRegistered Farmers ({len(dm.farmers)}):")
             for f in dm.farmers:
-                print(f"  {f.farmer_id} | {f.name} | {f.phone} | {f.district}, {f.state}")
+                print(
+                    f"  {f.farmer_id} | {f.name} | {f.phone} | {f.district}, {f.state}"
+                )
             if input("Add new farmer? (y/n): ").strip().lower() == "y":
                 payload = _prompt_dict(
                     [
@@ -118,6 +120,8 @@ def run_cli() -> None:
         elif choice == "6":
             print("\n--- Yield Analytics (NumPy + Pandas) ---")
             pprint(analyze_crop_yields(dm.cultivations, dm.crops))
+            print("\n--- Weather & Soil Summary ---")
+            pprint(analyze_weather_and_soil(dm.weather_soil))
             print("\n--- Weather & Yield Correlation ---")
             pprint(correlate_weather_with_yield(dm.cultivations, dm.weather_soil))
             print("\n--- Market Price Spread ---")

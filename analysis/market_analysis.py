@@ -11,8 +11,12 @@ def analyze_market_prices(market_prices: list) -> dict:
         return {"by_crop": [], "by_market": [], "recommendations": []}
 
     df = pd.DataFrame(rows)
-    df["price_per_quintal"] = pd.to_numeric(df["price_per_quintal"], errors="coerce").fillna(0.0)
-    df["arrivals_tonnes"] = pd.to_numeric(df["arrivals_tonnes"], errors="coerce").fillna(0.0)
+    df["price_per_quintal"] = pd.to_numeric(
+        df["price_per_quintal"], errors="coerce"
+    ).fillna(0.0)
+    df["arrivals_tonnes"] = pd.to_numeric(
+        df["arrivals_tonnes"], errors="coerce"
+    ).fillna(0.0)
 
     by_crop = (
         df.groupby(["crop_code", "crop_name"], as_index=False)
@@ -21,7 +25,10 @@ def analyze_market_prices(market_prices: list) -> dict:
             min_price=("price_per_quintal", "min"),
             avg_price=("price_per_quintal", "mean"),
             max_price=("price_per_quintal", "max"),
-            std_price=("price_per_quintal", lambda s: float(np.std(s.to_numpy(dtype=float)))),
+            std_price=(
+                "price_per_quintal",
+                lambda s: float(np.std(s.to_numpy(dtype=float))),
+            ),
             total_arrivals_tonnes=("arrivals_tonnes", "sum"),
         )
         .round(2)
@@ -30,7 +37,17 @@ def analyze_market_prices(market_prices: list) -> dict:
 
     # Best market per crop
     idx = df.groupby("crop_code")["price_per_quintal"].idxmax()
-    best_df = df.loc[idx, ["crop_code", "crop_name", "market_name", "state", "price_per_quintal", "recorded_date"]]
+    best_df = df.loc[
+        idx,
+        [
+            "crop_code",
+            "crop_name",
+            "market_name",
+            "state",
+            "price_per_quintal",
+            "recorded_date",
+        ],
+    ]
     best_df = best_df.rename(
         columns={
             "market_name": "best_market",
@@ -50,7 +67,11 @@ def analyze_market_prices(market_prices: list) -> dict:
     )
 
     return {
-        "by_crop": by_crop.sort_values("avg_price", ascending=False).to_dict(orient="records"),
+        "by_crop": by_crop.sort_values("avg_price", ascending=False).to_dict(
+            orient="records"
+        ),
         "by_market": by_market.to_dict(orient="records"),
-        "recommendations": best_df.sort_values("best_price_per_quintal", ascending=False).to_dict(orient="records"),
+        "recommendations": best_df.sort_values(
+            "best_price_per_quintal", ascending=False
+        ).to_dict(orient="records"),
     }
