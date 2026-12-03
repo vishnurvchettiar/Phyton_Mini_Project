@@ -1,0 +1,7 @@
+observation_id,district,season,date,rainfall_mm,temperature_c,humidity_pct,soil_ph,nitrogen_kg_ha,phosphorus_kg_ha,potassium_kg_ha
+OBS-4001,Thanjavur,Kharif,2025-08-15,245.0,30.2,78.0,6.6,255.0,46.0,195.0
+OBS-4002,Ludhiana,Rabi,2026-01-20,38.5,18.4,62.0,7.2,270.0,52.0,210.0
+OBS-4003,Indore,Kharif,2025-08-22,210.0,27.5,74.0,7.1,230.0,40.0,180.0
+OBS-4004,Nashik,Rabi,2026-01-25,18.0,23.2,54.0,6.9,240.0,44.0,205.0
+OBS-4005,Davangere,Kharif,2025-08-10,195.0,26.8,71.0,6.4,225.0,39.0,175.0
+OBS-4006,Nashik,Zaid,2026-04-12,12.0,32.5,42.0,6.9,235.0,43.0,198.0

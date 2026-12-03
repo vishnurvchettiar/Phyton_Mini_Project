@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block title %}Dashboard · Smart Agriculture System{% endblock %}
+
+{% block content %}
+<section class="grid-kpi">
+  <div class="card">
+    <div class="kpi-label">Registered Farmers</div>
+    <div class="kpi-value">{{ farmer_count }}</div>
+    <div class="hint">{{ land_count }} land parcels mapped</div>
+  </div>
+  <div class="card">
+    <div class="kpi-label">Total Production</div>
+    <div class="kpi-value">{{ kpis.total_production_kg }} kg</div>
+    <div class="hint">Across {{ kpis.total_area_ha }} hectares</div>
+  </div>
+  <div class="card">
+    <div class="kpi-label">Mean Yield (NumPy)</div>
+    <div class="kpi-value">{{ kpis.mean_yield_per_ha }} kg/ha</div>
+    <div class="hint">Top crop: {{ kpis.top_crop }}</div>
+  </div>
+  <div class="card">
+    <div class="kpi-label">Active Markets</div>
+    <div class="kpi-value">{{ market_count }}</div>
+    <div class="hint">{{ crop_count }} crop varieties tracked</div>
+  </div>
+</section>
+
+<section class="grid-2">
+  <div class="card">
+    <h2>Top Market Opportunities</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Crop</th><th>Best Market</th><th>Price (INR/Qtl)</th></tr>
+        </thead>
+        <tbody>
+          {% for rec in recommendations %}
+            <tr>
+              <td><span class="pill">{{ rec.crop_code }}</span> {{ rec.crop_name }}</td>
+              <td>{{ rec.best_market }} ({{ rec.state }})</td>
+              <td><strong>₹{{ rec.best_price_per_quintal }}</strong></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="btn-row">
+      <a class="btn" href="{{ url_for('market_page') }}">Compare All Markets</a>
+      <a class="btn btn-outline" href="{{ url_for('reports_page') }}">View Reports &amp; Charts</a>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Live Weather Updates <span class="pill">{{ weather_feed.source }}</span></h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>District</th><th>Temp (°C)</th><th>Humidity</th><th>Rain (mm)</th></tr>
+        </thead>
+        <tbody>
+          {% for w in weather_feed.data %}
+            <tr>
+              <td>{{ w.district }}, {{ w.state }}</td>
+              <td>{{ w.temperature_c }} °C</td>
+              <td>{{ w.humidity_pct }}%</td>
+              <td>{{ w.rainfall_mm }} mm</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="btn-row">
+      <a class="btn" href="{{ url_for('weather_page') }}">Log Weather / Soil NPK</a>
+    </div>
+  </div>
+</section>
+
+<section class="grid-2">
+  <div class="card">
+    <h2>Inventory Data Structures Snapshot</h2>
+    <p class="hint">Uses <code>dict</code> (stock lookup), <code>set</code> (unique markets/crops), <code>list</code> (LIFO undo stack), and <code>deque</code> (FIFO dispatch queue).</p>
+    <ul>
+      <li><strong>Stock Dictionary (kg):</strong> {{ inventory.stock_by_crop }}</li>
+      <li><strong>Active Crop Codes (Set):</strong> {{ inventory.available_crop_codes | join(", ") }}</li>
+      <li><strong>Pending Dispatch Queue (FIFO):</strong> {{ inventory.dispatch_queue | length }} orders</li>
+      <li><strong>Recent Stack Entries (LIFO):</strong> {{ inventory.recent_stack | length }} logged</li>
+    </ul>
+    <a class="btn btn-outline" href="{{ url_for('crops_page') }}">Manage Inventory Stack &amp; Queue</a>
+  </div>
+
+  <div class="card">
+    <h2>Agricultural Advisories (BS4 Extractor)</h2>
+    {% for item in advisories %}
+      <div style="margin-bottom: 0.75rem;">
+        <span class="pill">{{ item.season }}</span>
+        <strong>{{ item.title }}</strong>
+        <p class="hint" style="margin: 0.2rem 0 0; font-size: 0.86rem;">{{ item.summary }}</p>
+      </div>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="card">
+  <h2>Download Stored Records (All 4 Formats)</h2>
+  <p class="hint">Every write syncs CSV, JSON, plain-text ledger, and binary (Pickle + Struct) files simultaneously.</p>
+  <div class="btn-row">
+    <a class="btn" href="{{ url_for('download_format', fmt='csv') }}">Download CSV Bundle (.zip)</a>
+    <a class="btn" href="{{ url_for('download_format', fmt='json') }}">Download JSON</a>
+    <a class="btn" href="{{ url_for('download_format', fmt='txt') }}">Download Text Ledger (.txt)</a>
+    <a class="btn btn-accent" href="{{ url_for('download_format', fmt='bin') }}">Download Binary Struct (.bin)</a>
+    <a class="btn btn-outline" href="{{ url_for('download_format', fmt='pickle') }}">Download Pickle (.pkl)</a>
+  </div>
+</section>
+{% endblock %}

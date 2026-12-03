@@ -1,0 +1,7 @@
+land_id,farmer_id,area_hectares,soil_type,irrigation_type,location
+LND-2001,FRM-1001,3.2,Black Cotton,Drip,Niphad Plot A
+LND-2002,FRM-1002,4.5,Alluvial Loam,Canal,Jagraon East Block
+LND-2003,FRM-1003,2.8,Deltaic Clay,Canal,Cauvery Delta Plot 4
+LND-2004,FRM-1004,5.0,Medium Black,Sprinkler,Mhow Ridge Field
+LND-2005,FRM-1005,3.6,Red Loam,Borewell,Harihar South Plot
+LND-2006,FRM-1001,1.8,Black Cotton,Drip,Niphad Plot B

@@ -1,0 +1,6 @@
+crop_code,crop_name,category,season,duration_days,ideal_temp_c
+RIC-101,Paddy (Rice),Cereal,Kharif,125,28.5
+WHT-102,Wheat,Cereal,Rabi,130,21.0
+MAIZ-103,Maize,Cereal,Kharif,105,26.0
+SOYB-104,Soybean,Oilseed,Kharif,100,27.0
+ONIN-105,Onion,Vegetable,Rabi,115,24.0

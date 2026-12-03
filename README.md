@@ -1,1 +1,116 @@
-# Phyton_Mini_Project
+# Smart Agriculture and Crop Market Intelligence System (Group 6)
+
+A modular Python & Flask web + CLI application that helps farmers maintain crop details, monitor agricultural activities, analyze seasonal production and weather/soil data using **NumPy** & **Pandas**, manage inventory using core data structures, extract public agri/market data with **BeautifulSoup**, validate inputs with **Regular Expressions**, generate **Matplotlib** reports, and store records simultaneously in **CSV, JSON, Text, and Binary (Pickle + Struct)** formats.
+
+---
+
+## System Architecture
+
+```text
++-------------------------------------------------------------------+
+|  Presentation Layer: Flask Web App (app.py) + CLI Menu (main.py)  |
+|  Jinja2 Templates, CSS/JS, REST Summary (/api/summary), Downloads |
++---------------------------------▲---------------------------------+
+                                  |
++---------------------------------┴---------------------------------+
+|  Report Layer (reports/): Crop-wise, Season-wise, Market-wise     |
+|  Reports & Matplotlib PNG Charts                                  |
++---------------------------------▲---------------------------------+
+                                  |
++---------------------------------┴---------------------------------+
+|  Analysis Layer (analysis/): NumPy & Pandas                       |
+|  Yield/ha, GroupBy, Soil NPK/pH, Climate Correlation, Price Spread|
++---------------------------------▲---------------------------------+
+                                  |
++---------------------------------┴---------------------------------+
+|  Core Models & Data Structures (models/):                         |
+|  Farmer, LandParcel, Crop, CultivationRecord, WeatherSoil, Market |
+|  CropInventoryManager -> dict, set, list (LIFO Stack), deque(FIFO)|
++---------------------------------▲---------------------------------+
+                                  |
++---------------------------------┴---------------------------------+
+|  Validation Layer (validators/): Compiled Regex Patterns          |
+|  Farmer ID, Phone, Email, Crop Code, Dates, Prices, Soil pH       |
++---------------------------------▲---------------------------------+
+                                  |
++---------------------------------┴---------------------------------+
+|  Data Acquisition (scraper/) & Storage Layer (storage/)           |
+|  robots.txt + Open-Meteo + BS4 | CSV, JSON, TXT, Pickle & Struct  |
++-------------------------------------------------------------------+
+```
+
+---
+
+## Team Work Division (5 Members)
+
+| Member | Role | Owned Modules | Suggested Feature Branches |
+| :--- | :--- | :--- | :--- |
+| **Member 1** | Team Lead & Core Models | `models/`, `app.py`, `main.py`, `config.py` | `feature/models`, `feature/app-routes` |
+| **Member 2** | Validation & Storage | `validators/`, `storage/` | `feature/validators`, `feature/storage` |
+| **Member 3** | Analytics Engine | `analysis/` | `feature/analysis` |
+| **Member 4** | Web Extraction | `scraper/` | `feature/scraper` |
+| **Member 5** | Reports, UI & Render Deploy | `reports/`, `templates/`, `static/`, `render.yaml`, `tests/` | `feature/reports`, `feature/render-deploy` |
+
+See [`CONTRIBUTORS.md`](CONTRIBUTORS.md) for the exact Git branch & Pull Request workflow so every member's commits and reviews show up on GitHub Insights.
+
+---
+
+## Setup in VS Code (For All Team Members)
+
+1. **Clone the repository**
+   ```bash
+   git clone https://github.com/vishnurvchettiar/Phyton_Mini_Project.git
+   cd Phyton_Mini_Project
+   ```
+2. **Open in VS Code**
+   ```bash
+   code .
+   ```
+   Install the recommended extensions prompted by `.vscode/extensions.json` (Python, Pylance, Debugpy, Ruff).
+3. **Create a virtual environment & install dependencies**
+   - **Windows (PowerShell):**
+     ```powershell
+     python -m venv .venv
+     .venv\Scripts\Activate.ps1
+     pip install -r requirements.txt
+     ```
+   - **macOS / Linux:**
+     ```bash
+     python3 -m venv .venv
+     source .venv/bin/activate
+     pip install -r requirements.txt
+     ```
+4. **Run the Project**
+   - **Web App (Flask):** Press `F5` and choose **Run Flask Web App (app.py)**, or run:
+     ```bash
+     python app.py
+     ```
+     Open `http://127.0.0.1:5000` in your browser.
+   - **CLI Menu:** Run `python main.py` in the VS Code terminal.
+   - **Unit & Integration Tests:** Run `pytest -v` (or use the VS Code Testing sidebar).
+
+---
+
+## Deploying to Render
+
+This repository is pre-configured with [`render.yaml`](render.yaml) and `gunicorn`:
+
+1. Push the repository to GitHub.
+2. On [Render](https://render.com), click **New + -> Web Service** and connect `vishnurvchettiar/Phyton_Mini_Project`.
+3. Render automatically detects `render.yaml`, or use:
+   - **Build Command:** `pip install -r requirements.txt`
+   - **Start Command:** `gunicorn app:app`
+   - **Environment Variable:** `PYTHON_VERSION=3.11.9`
+4. **Free Plan Notes:**
+   - Render's free tier sleeps after ~15 minutes of inactivity (first load takes 30–60s).
+   - Free-tier filesystem storage is ephemeral: seed datasets in `data/` load on boot and runtime additions persist until the next redeploy/restart.
+
+---
+
+## Multi-Format Storage Verification
+
+Every create operation automatically synchronizes all 4 formats in `data/`:
+- **CSV:** `data/farmers.csv`, `data/lands.csv`, `data/crops.csv`, `data/cultivations.csv`, `data/weather_soil.csv`, `data/market_prices.csv`
+- **JSON:** `data/agri_records.json`
+- **Plain Text:** `data/agri_summary.txt`
+- **Binary:** `data/agri_records.pkl` (Python Pickle) and `data/market_records.bin` (68-byte fixed-width `struct` binary records)

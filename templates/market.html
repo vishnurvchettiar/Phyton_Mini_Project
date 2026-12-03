@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% block title %}Market Prices · Smart Agriculture System{% endblock %}
+
+{% block content %}
+<section class="grid-2">
+  <div class="card">
+    <h2>Extract Market Prices (Permitted Web Scraper)</h2>
+    <p class="hint">Checks <code>robots.txt</code> first, parses HTML tables with BeautifulSoup, caches results, and safely falls back to the sample mandi feed if offline.</p>
+    <form method="post">
+      <input type="hidden" name="action" value="scrape_prices">
+      <div class="form-field">
+        <label for="source_url">Optional Permitted Source URL (leave blank for sample BS4 feed)</label>
+        <input id="source_url" name="source_url" type="url" placeholder="https://example.org/permitted-mandi-table.html">
+      </div>
+      <div class="btn-row">
+        <button class="btn" type="submit">Fetch &amp; Import Web Market Prices</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>Add Manual Market Price Record</h2>
+    <form method="post">
+      <input type="hidden" name="action" value="add_price">
+      <div class="form-grid">
+        <div class="form-field">
+          <label for="price_id">Price ID</label>
+          <input id="price_id" name="price_id" placeholder="PRC-5015" required>
+        </div>
+        <div class="form-field">
+          <label for="crop_code">Crop</label>
+          <select id="crop_code" name="crop_code">
+            {% for c in crops %}
+              <option value="{{ c.crop_code }}">{{ c.crop_code }} - {{ c.crop_name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-field">
+          <label for="crop_name">Crop Name</label>
+          <input id="crop_name" name="crop_name" placeholder="Paddy (Rice)" required>
+        </div>
+        <div class="form-field">
+          <label for="market_name">Market / Mandi</label>
+          <input id="market_name" name="market_name" placeholder="Karnal Mandi" required>
+        </div>
+        <div class="form-field">
+          <label for="state">State</label>
+          <input id="state" name="state" placeholder="Haryana" required>
+        </div>
+        <div class="form-field">
+          <label for="price_per_quintal">Price (INR/Quintal)</label>
+          <input id="price_per_quintal" name="price_per_quintal" type="number" step="0.01" min="1" required>
+        </div>
+        <div class="form-field">
+          <label for="arrivals_tonnes">Arrivals (Tonnes)</label>
+          <input id="arrivals_tonnes" name="arrivals_tonnes" type="number" step="0.1" min="0" required>
+        </div>
+        <div class="form-field">
+          <label for="recorded_date">Date</label>
+          <input id="recorded_date" name="recorded_date" type="date" required>
+        </div>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-accent" type="submit">Save Market Price</button>
+      </div>
+    </form>
+  </div>
+</section>
+
+<section class="card">
+  <h2>Best Market Recommendations by Crop</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Crop Code</th><th>Crop Name</th><th>Best Market</th><th>State</th><th>Highest Price (INR/Qtl)</th><th>Date</th></tr></thead>
+      <tbody>
+        {% for rec in recommendations %}
+          <tr>
+            <td><span class="pill">{{ rec.crop_code }}</span></td>
+            <td>{{ rec.crop_name }}</td>
+            <td><strong>{{ rec.best_market }}</strong></td>
+            <td>{{ rec.state }}</td>
+            <td><strong>₹{{ rec.best_price_per_quintal }}</strong></td>
+            <td>{{ rec.recorded_date }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="card">
+  <h2>All Market Price Records ({{ prices | length }})</h2>
+  <input class="search-bar" type="search" placeholder="Filter market prices..." data-table-filter="prices-table">
+  <div class="table-wrap">
+    <table id="prices-table">
+      <thead>
+        <tr><th>Price ID</th><th>Crop</th><th>Market</th><th>State</th><th>Price (INR/Qtl)</th><th>Arrivals (T)</th><th>Date</th><th>Source</th></tr>
+      </thead>
+      <tbody>
+        {% for p in prices %}
+          <tr>
+            <td><span class="pill">{{ p.price_id }}</span></td>
+            <td>{{ p.crop_code }} · {{ p.crop_name }}</td>
+            <td>{{ p.market_name }}</td>
+            <td>{{ p.state }}</td>
+            <td>₹{{ p.price_per_quintal }}</td>
+            <td>{{ p.arrivals_tonnes }}</td>
+            <td>{{ p.recorded_date }}</td>
+            <td><span class="pill">{{ p.source }}</span></td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

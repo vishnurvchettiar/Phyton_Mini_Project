@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}Smart Agriculture &amp; Crop Market Intelligence{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-badge">Group 6</span>
+      <div>
+        <h1>Smart Agriculture &amp; Crop Market Intelligence</h1>
+        <p class="subtitle">Yield Analytics · Inventory Structures · Regex Validation · Market Scraper</p>
+      </div>
+    </div>
+    <nav class="nav" aria-label="Main Navigation">
+      <a href="{{ url_for('index') }}" class="{% if request.path == '/' %}active{% endif %}">Dashboard</a>
+      <a href="{{ url_for('farmers_page') }}" class="{% if request.path.startswith('/farmers') %}active{% endif %}">Farmers &amp; Land</a>
+      <a href="{{ url_for('crops_page') }}" class="{% if request.path.startswith('/crops') %}active{% endif %}">Crops &amp; Inventory</a>
+      <a href="{{ url_for('weather_page') }}" class="{% if request.path.startswith('/weather') %}active{% endif %}">Weather &amp; Soil</a>
+      <a href="{{ url_for('market_page') }}" class="{% if request.path.startswith('/market-prices') %}active{% endif %}">Market Prices</a>
+      <a href="{{ url_for('analysis_page') }}" class="{% if request.path.startswith('/analysis') %}active{% endif %}">Analytics</a>
+      <a href="{{ url_for('reports_page') }}" class="{% if request.path.startswith('/reports') %}active{% endif %}">Reports</a>
+    </nav>
+  </header>
+
+  <main class="container">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        <section class="flash-stack" aria-live="polite">
+          {% for category, message in messages %}
+            <div class="flash flash-{{ category }}">{{ message }}</div>
+          {% endfor %}
+        </section>
+      {% endif %}
+    {% endwith %}
+
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="footer">
+    <span>Group 6 Mini Project · Python + Flask + NumPy + Pandas + BeautifulSoup + Matplotlib</span>
+    <span>Storage: CSV · JSON · TXT · Binary (Pickle &amp; Struct)</span>
+  </footer>
+
+  <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+</body>
+</html>

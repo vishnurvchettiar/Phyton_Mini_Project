@@ -1,0 +1,31 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Start Flask Web App",
+      "type": "shell",
+      "command": "${config:python.defaultInterpreterPath} app.py",
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Start CLI Menu",
+      "type": "shell",
+      "command": "${config:python.defaultInterpreterPath} main.py",
+      "problemMatcher": []
+    },
+    {
+      "label": "Run All Tests (pytest)",
+      "type": "shell",
+      "command": "${config:python.defaultInterpreterPath} -m pytest -v",
+      "group": {
+        "kind": "test",
+        "isDefault": true
+      },
+      "problemMatcher": []
+    }
+  ]
+}

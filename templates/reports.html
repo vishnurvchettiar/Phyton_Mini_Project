@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+{% block title %}Reports &amp; Charts · Smart Agriculture System{% endblock %}
+
+{% block content %}
+<section class="card">
+  <h2>Reports &amp; Exports</h2>
+  <div class="btn-row">
+    <a class="btn {% if active_tab == 'all' %}btn-accent{% else %}btn-outline{% endif %}" href="{{ url_for('reports_page') }}">All Reports</a>
+    <a class="btn {% if active_tab == 'crop' %}btn-accent{% else %}btn-outline{% endif %}" href="{{ url_for('reports_page', report_type='crop') }}">Crop-Wise</a>
+    <a class="btn {% if active_tab == 'season' %}btn-accent{% else %}btn-outline{% endif %}" href="{{ url_for('reports_page', report_type='season') }}">Season-Wise</a>
+    <a class="btn {% if active_tab == 'market' %}btn-accent{% else %}btn-outline{% endif %}" href="{{ url_for('reports_page', report_type='market') }}">Market-Wise</a>
+    <a class="btn" href="{{ url_for('download_format', fmt='csv') }}">Export CSV (.zip)</a>
+    <a class="btn" href="{{ url_for('download_format', fmt='json') }}">Export JSON</a>
+    <a class="btn" href="{{ url_for('download_format', fmt='txt') }}">Export TXT</a>
+    <a class="btn" href="{{ url_for('download_format', fmt='bin') }}">Export Binary (.bin)</a>
+  </div>
+</section>
+
+<section class="grid-2">
+  <div class="card">
+    <h3>Crop Production Chart (Matplotlib)</h3>
+    <img class="chart-img" src="{{ url_for('static', filename=charts.crop_chart) }}" alt="Crop production bar chart">
+  </div>
+  <div class="card">
+    <h3>Seasonal Yield Chart (Matplotlib)</h3>
+    <img class="chart-img" src="{{ url_for('static', filename=charts.season_chart) }}" alt="Seasonal yield bar chart">
+  </div>
+</section>
+
+{% if active_tab in ('all', 'crop') %}
+<section class="card">
+  <h2>{{ crop_report.title }}</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Crop</th><th>Total Yield (kg)</th><th>Avg Yield/ha</th><th>Current Stock (kg)</th><th>Avg Price</th><th>Best Market</th></tr></thead>
+      <tbody>
+        {% for r in crop_report.rows %}
+          <tr>
+            <td><span class="pill">{{ r.crop_code }}</span> {{ r.crop_name }}</td>
+            <td>{{ r.total_yield_kg }}</td>
+            <td>{{ r.avg_yield_per_ha }}</td>
+            <td>{{ r.current_stock_kg }}</td>
+            <td>₹{{ r.avg_market_price }}</td>
+            <td>{{ r.best_market }} (₹{{ r.best_price }})</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
+{% if active_tab in ('all', 'season') %}
+<section class="card">
+  <h2>{{ season_report.title }}</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Season</th><th>Records</th><th>Area (ha)</th><th>Total Yield (kg)</th><th>Avg Yield/ha</th><th>Avg Rain (mm)</th><th>Avg Temp (°C)</th><th>Avg Soil pH</th></tr></thead>
+      <tbody>
+        {% for r in season_report.rows %}
+          <tr>
+            <td><span class="pill">{{ r.season }}</span></td>
+            <td>{{ r.records }}</td>
+            <td>{{ r.total_area_ha }}</td>
+            <td>{{ r.total_yield_kg }}</td>
+            <td>{{ r.avg_yield_per_ha }}</td>
+            <td>{{ r.avg_rainfall_mm }}</td>
+            <td>{{ r.avg_temp_c }}</td>
+            <td>{{ r.avg_soil_ph }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
+{% if active_tab in ('all', 'market') %}
+<section class="grid-2">
+  <div class="card">
+    <h2>{{ market_report.title }}</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Market</th><th>State</th><th>Crops</th><th>Avg Price</th><th>Arrivals (T)</th></tr></thead>
+        <tbody>
+          {% for m in market_report.markets %}
+            <tr>
+              <td>{{ m.market_name }}</td>
+              <td>{{ m.state }}</td>
+              <td>{{ m.crops_listed }}</td>
+              <td>₹{{ m.avg_price_per_quintal }}</td>
+              <td>{{ m.total_arrivals_tonnes }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="card">
+    <h3>Market Price Chart (Matplotlib)</h3>
+    <img class="chart-img" src="{{ url_for('static', filename=charts.market_chart) }}" alt="Market average prices chart">
+  </div>
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>Binary Struct Storage Verification (<code>data/market_records.bin</code>)</h2>
+  <p class="hint">Unpacked directly using <code>struct.Struct("&lt;12s12s24sff12s")</code> (68 bytes per fixed binary record).</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Price ID</th><th>Crop Code</th><th>Market Name</th><th>Price</th><th>Arrivals (T)</th><th>Date</th></tr></thead>
+      <tbody>
+        {% for b in binary_preview %}
+          <tr>
+            <td>{{ b.price_id }}</td>
+            <td>{{ b.crop_code }}</td>
+            <td>{{ b.market_name }}</td>
+            <td>₹{{ b.price_per_quintal }}</td>
+            <td>{{ b.arrivals_tonnes }}</td>
+            <td>{{ b.recorded_date }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

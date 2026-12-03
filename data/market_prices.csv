@@ -1,0 +1,11 @@
+price_id,crop_code,crop_name,market_name,state,price_per_quintal,arrivals_tonnes,recorded_date,source
+PRC-5001,RIC-101,Paddy (Rice),Thanjavur Mandi,Tamil Nadu,2320.0,160.0,2026-03-28,seed
+PRC-5002,RIC-101,Paddy (Rice),Karnal Mandi,Haryana,2480.0,220.0,2026-03-28,seed
+PRC-5003,WHT-102,Wheat,Khanna Mandi,Punjab,2450.0,310.0,2026-03-28,seed
+PRC-5004,WHT-102,Wheat,Indore Mandi,Madhya Pradesh,2560.0,185.0,2026-03-28,seed
+PRC-5005,MAIZ-103,Maize,Davangere APMC,Karnataka,2210.0,125.0,2026-03-28,seed
+PRC-5006,MAIZ-103,Maize,Nizamabad Mandi,Telangana,2340.0,140.0,2026-03-28,seed
+PRC-5007,SOYB-104,Soybean,Indore Mandi,Madhya Pradesh,4820.0,195.0,2026-03-28,seed
+PRC-5008,SOYB-104,Soybean,Latur APMC,Maharashtra,4950.0,150.0,2026-03-28,seed
+PRC-5009,ONIN-105,Onion,Lasalgaon APMC,Maharashtra,2740.0,410.0,2026-03-28,seed
+PRC-5010,ONIN-105,Onion,Pimpalgaon Mandi,Maharashtra,2610.0,295.0,2026-03-28,seed

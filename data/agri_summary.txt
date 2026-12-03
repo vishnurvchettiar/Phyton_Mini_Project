@@ -1,0 +1,62 @@
+====================================================================
+SMART AGRICULTURE & CROP MARKET INTELLIGENCE SYSTEM - TEXT LEDGER
+Generated UTC: 2026-12-03T20:47:26+00:00
+====================================================================
+
+[FARMERS] Total Records: 5
+--------------------------------------------------------------------
+  - farmer_id=FRM-1001 | name=Arjun Deshmukh | phone=+919820112233 | email=arjun.deshmukh@agri.in | village=Niphad | district=Nashik | state=Maharashtra
+  - farmer_id=FRM-1002 | name=Harpreet Singh | phone=+919814223344 | email=harpreet.singh@agri.in | village=Jagraon | district=Ludhiana | state=Punjab
+  - farmer_id=FRM-1003 | name=Kavitha Rajan | phone=+919443334455 | email=kavitha.rajan@agri.in | village=Kumbakonam | district=Thanjavur | state=Tamil Nadu
+  - farmer_id=FRM-1004 | name=Mahesh Patel | phone=+919752445566 | email=mahesh.patel@agri.in | village=Mhow | district=Indore | state=Madhya Pradesh
+  - farmer_id=FRM-1005 | name=Suresh Gowda | phone=+919900556677 | email=suresh.gowda@agri.in | village=Harihar | district=Davangere | state=Karnataka
+
+[LANDS] Total Records: 6
+--------------------------------------------------------------------
+  - land_id=LND-2001 | farmer_id=FRM-1001 | area_hectares=3.2 | soil_type=Black Cotton | irrigation_type=Drip | location=Niphad Plot A
+  - land_id=LND-2002 | farmer_id=FRM-1002 | area_hectares=4.5 | soil_type=Alluvial Loam | irrigation_type=Canal | location=Jagraon East Block
+  - land_id=LND-2003 | farmer_id=FRM-1003 | area_hectares=2.8 | soil_type=Deltaic Clay | irrigation_type=Canal | location=Cauvery Delta Plot 4
+  - land_id=LND-2004 | farmer_id=FRM-1004 | area_hectares=5 | soil_type=Medium Black | irrigation_type=Sprinkler | location=Mhow Ridge Field
+  - land_id=LND-2005 | farmer_id=FRM-1005 | area_hectares=3.6 | soil_type=Red Loam | irrigation_type=Borewell | location=Harihar South Plot
+  - land_id=LND-2006 | farmer_id=FRM-1001 | area_hectares=1.8 | soil_type=Black Cotton | irrigation_type=Drip | location=Niphad Plot B
+
+[CROPS] Total Records: 5
+--------------------------------------------------------------------
+  - crop_code=RIC-101 | crop_name=Paddy (Rice) | category=Cereal | season=Kharif | duration_days=125 | ideal_temp_c=28.5
+  - crop_code=WHT-102 | crop_name=Wheat | category=Cereal | season=Rabi | duration_days=130 | ideal_temp_c=21
+  - crop_code=MAIZ-103 | crop_name=Maize | category=Cereal | season=Kharif | duration_days=105 | ideal_temp_c=26
+  - crop_code=SOYB-104 | crop_name=Soybean | category=Oilseed | season=Kharif | duration_days=100 | ideal_temp_c=27
+  - crop_code=ONIN-105 | crop_name=Onion | category=Vegetable | season=Rabi | duration_days=115 | ideal_temp_c=24
+
+[CULTIVATIONS] Total Records: 8
+--------------------------------------------------------------------
+  - record_id=CUL-3001 | farmer_id=FRM-1003 | land_id=LND-2003 | crop_code=RIC-101 | season=Kharif | year=2025 | sowing_date=2025-06-20 | harvest_date=2025-10-25 | area_planted_ha=2.8 | yield_kg=14560
+  - record_id=CUL-3002 | farmer_id=FRM-1002 | land_id=LND-2002 | crop_code=WHT-102 | season=Rabi | year=2025 | sowing_date=2025-11-12 | harvest_date=2026-03-22 | area_planted_ha=4.5 | yield_kg=21600
+  - record_id=CUL-3003 | farmer_id=FRM-1004 | land_id=LND-2004 | crop_code=SOYB-104 | season=Kharif | year=2025 | sowing_date=2025-07-01 | harvest_date=2025-10-12 | area_planted_ha=5 | yield_kg=11500
+  - record_id=CUL-3004 | farmer_id=FRM-1001 | land_id=LND-2001 | crop_code=ONIN-105 | season=Rabi | year=2025 | sowing_date=2025-11-18 | harvest_date=2026-03-10 | area_planted_ha=3.2 | yield_kg=68800
+  - record_id=CUL-3005 | farmer_id=FRM-1005 | land_id=LND-2005 | crop_code=MAIZ-103 | season=Kharif | year=2025 | sowing_date=2025-06-25 | harvest_date=2025-10-08 | area_planted_ha=3.6 | yield_kg=17280
+  - record_id=CUL-3006 | farmer_id=FRM-1001 | land_id=LND-2006 | crop_code=MAIZ-103 | season=Zaid | year=2026 | sowing_date=2026-03-05 | harvest_date=2026-06-18 | area_planted_ha=1.8 | yield_kg=7920
+  - record_id=CUL-3007 | farmer_id=FRM-1002 | land_id=LND-2002 | crop_code=RIC-101 | season=Kharif | year=2025 | sowing_date=2025-06-18 | harvest_date=2025-10-20 | area_planted_ha=4 | yield_kg=22400
+  - record_id=CUL-3008 | farmer_id=FRM-1004 | land_id=LND-2004 | crop_code=WHT-102 | season=Rabi | year=2025 | sowing_date=2025-11-20 | harvest_date=2026-03-28 | area_planted_ha=4.2 | yield_kg=17640
+
+[WEATHER_SOIL] Total Records: 6
+--------------------------------------------------------------------
+  - observation_id=OBS-4001 | district=Thanjavur | season=Kharif | date=2025-08-15 | rainfall_mm=245 | temperature_c=30.2 | humidity_pct=78 | soil_ph=6.6 | nitrogen_kg_ha=255 | phosphorus_kg_ha=46 | potassium_kg_ha=195
+  - observation_id=OBS-4002 | district=Ludhiana | season=Rabi | date=2026-01-20 | rainfall_mm=38.5 | temperature_c=18.4 | humidity_pct=62 | soil_ph=7.2 | nitrogen_kg_ha=270 | phosphorus_kg_ha=52 | potassium_kg_ha=210
+  - observation_id=OBS-4003 | district=Indore | season=Kharif | date=2025-08-22 | rainfall_mm=210 | temperature_c=27.5 | humidity_pct=74 | soil_ph=7.1 | nitrogen_kg_ha=230 | phosphorus_kg_ha=40 | potassium_kg_ha=180
+  - observation_id=OBS-4004 | district=Nashik | season=Rabi | date=2026-01-25 | rainfall_mm=18 | temperature_c=23.2 | humidity_pct=54 | soil_ph=6.9 | nitrogen_kg_ha=240 | phosphorus_kg_ha=44 | potassium_kg_ha=205
+  - observation_id=OBS-4005 | district=Davangere | season=Kharif | date=2025-08-10 | rainfall_mm=195 | temperature_c=26.8 | humidity_pct=71 | soil_ph=6.4 | nitrogen_kg_ha=225 | phosphorus_kg_ha=39 | potassium_kg_ha=175
+  - observation_id=OBS-4006 | district=Nashik | season=Zaid | date=2026-04-12 | rainfall_mm=12 | temperature_c=32.5 | humidity_pct=42 | soil_ph=6.9 | nitrogen_kg_ha=235 | phosphorus_kg_ha=43 | potassium_kg_ha=198
+
+[MARKET_PRICES] Total Records: 10
+--------------------------------------------------------------------
+  - price_id=PRC-5001 | crop_code=RIC-101 | crop_name=Paddy (Rice) | market_name=Thanjavur Mandi | state=Tamil Nadu | price_per_quintal=2320 | arrivals_tonnes=160 | recorded_date=2026-03-28 | source=seed
+  - price_id=PRC-5002 | crop_code=RIC-101 | crop_name=Paddy (Rice) | market_name=Karnal Mandi | state=Haryana | price_per_quintal=2480 | arrivals_tonnes=220 | recorded_date=2026-03-28 | source=seed
+  - price_id=PRC-5003 | crop_code=WHT-102 | crop_name=Wheat | market_name=Khanna Mandi | state=Punjab | price_per_quintal=2450 | arrivals_tonnes=310 | recorded_date=2026-03-28 | source=seed
+  - price_id=PRC-5004 | crop_code=WHT-102 | crop_name=Wheat | market_name=Indore Mandi | state=Madhya Pradesh | price_per_quintal=2560 | arrivals_tonnes=185 | recorded_date=2026-03-28 | source=seed
+  - price_id=PRC-5005 | crop_code=MAIZ-103 | crop_name=Maize | market_name=Davangere APMC | state=Karnataka | price_per_quintal=2210 | arrivals_tonnes=125 | recorded_date=2026-03-28 | source=seed
+  - price_id=PRC-5006 | crop_code=MAIZ-103 | crop_name=Maize | market_name=Nizamabad Mandi | state=Telangana | price_per_quintal=2340 | arrivals_tonnes=140 | recorded_date=2026-03-28 | source=seed
+  - price_id=PRC-5007 | crop_code=SOYB-104 | crop_name=Soybean | market_name=Indore Mandi | state=Madhya Pradesh | price_per_quintal=4820 | arrivals_tonnes=195 | recorded_date=2026-03-28 | source=seed
+  - price_id=PRC-5008 | crop_code=SOYB-104 | crop_name=Soybean | market_name=Latur APMC | state=Maharashtra | price_per_quintal=4950 | arrivals_tonnes=150 | recorded_date=2026-03-28 | source=seed
+  - price_id=PRC-5009 | crop_code=ONIN-105 | crop_name=Onion | market_name=Lasalgaon APMC | state=Maharashtra | price_per_quintal=2740 | arrivals_tonnes=410 | recorded_date=2026-03-28 | source=seed
+  - price_id=PRC-5010 | crop_code=ONIN-105 | crop_name=Onion | market_name=Pimpalgaon Mandi | state=Maharashtra | price_per_quintal=2610 | arrivals_tonnes=295 | recorded_date=2026-03-28 | source=seed

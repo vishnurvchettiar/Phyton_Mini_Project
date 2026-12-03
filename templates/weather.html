@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% block title %}Weather &amp; Soil · Smart Agriculture System{% endblock %}
+
+{% block content %}
+<section class="grid-2">
+  <div class="card">
+    <h2>Live Weather Feed <span class="pill">{{ weather_feed.source }}</span></h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>District</th><th>Temp (°C)</th><th>Humidity (%)</th><th>Rain (mm)</th><th>Wind (km/h)</th></tr></thead>
+        <tbody>
+          {% for w in weather_feed.data %}
+            <tr>
+              <td>{{ w.district }}, {{ w.state }}</td>
+              <td>{{ w.temperature_c }}</td>
+              <td>{{ w.humidity_pct }}</td>
+              <td>{{ w.rainfall_mm }}</td>
+              <td>{{ w.wind_kmh }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <form method="post" class="btn-row">
+      <input type="hidden" name="action" value="refresh_live">
+      <button class="btn" type="submit">Refresh Open-Meteo Feed</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>Record Weather &amp; Soil Observation</h2>
+    <form method="post">
+      <input type="hidden" name="action" value="add_weather">
+      <div class="form-grid">
+        <div class="form-field">
+          <label for="observation_id">Observation ID</label>
+          <input id="observation_id" name="observation_id" placeholder="OBS-4009" required>
+        </div>
+        <div class="form-field">
+          <label for="district">District</label>
+          <input id="district" name="district" placeholder="Nashik" required>
+        </div>
+        <div class="form-field">
+          <label for="season">Season</label>
+          <select id="season" name="season">
+            <option value="Kharif">Kharif</option>
+            <option value="Rabi">Rabi</option>
+            <option value="Zaid">Zaid</option>
+          </select>
+        </div>
+        <div class="form-field">
+          <label for="date">Date</label>
+          <input id="date" name="date" type="date" required>
+        </div>
+        <div class="form-field">
+          <label for="rainfall_mm">Rainfall (mm)</label>
+          <input id="rainfall_mm" name="rainfall_mm" type="number" step="0.1" min="0" required>
+        </div>
+        <div class="form-field">
+          <label for="temperature_c">Temperature (°C)</label>
+          <input id="temperature_c" name="temperature_c" type="number" step="0.1" required>
+        </div>
+        <div class="form-field">
+          <label for="humidity_pct">Humidity (%)</label>
+          <input id="humidity_pct" name="humidity_pct" type="number" step="0.1" min="0" max="100" required>
+        </div>
+        <div class="form-field">
+          <label for="soil_ph">Soil pH</label>
+          <input id="soil_ph" name="soil_ph" type="number" step="0.1" min="0" max="14" value="6.8" required>
+        </div>
+        <div class="form-field">
+          <label for="nitrogen_kg_ha">Nitrogen (kg/ha)</label>
+          <input id="nitrogen_kg_ha" name="nitrogen_kg_ha" type="number" step="0.1" min="0" value="240" required>
+        </div>
+        <div class="form-field">
+          <label for="phosphorus_kg_ha">Phosphorus (kg/ha)</label>
+          <input id="phosphorus_kg_ha" name="phosphorus_kg_ha" type="number" step="0.1" min="0" value="42" required>
+        </div>
+        <div class="form-field">
+          <label for="potassium_kg_ha">Potassium (kg/ha)</label>
+          <input id="potassium_kg_ha" name="potassium_kg_ha" type="number" step="0.1" min="0" value="185" required>
+        </div>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-accent" type="submit">Save Observation</button>
+      </div>
+    </form>
+  </div>
+</section>
+
+<section class="card">
+  <h2>District Soil Health &amp; Weather Log ({{ records | length }})</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>ID</th><th>District</th><th>Season</th><th>Date</th><th>Rain (mm)</th><th>Temp (°C)</th><th>Humidity</th><th>pH</th><th>N-P-K (kg/ha)</th></tr>
+      </thead>
+      <tbody>
+        {% for r in records %}
+          <tr>
+            <td><span class="pill">{{ r.observation_id }}</span></td>
+            <td>{{ r.district }}</td>
+            <td>{{ r.season }}</td>
+            <td>{{ r.date }}</td>
+            <td>{{ r.rainfall_mm }}</td>
+            <td>{{ r.temperature_c }}</td>
+            <td>{{ r.humidity_pct }}%</td>
+            <td>{{ r.soil_ph }}</td>
+            <td>{{ r.nitrogen_kg_ha }} / {{ r.phosphorus_kg_ha }} / {{ r.potassium_kg_ha }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

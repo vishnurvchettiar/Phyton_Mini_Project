@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% block title %}Farmers &amp; Land · Smart Agriculture System{% endblock %}
+
+{% block content %}
+<section class="grid-2">
+  <div class="card">
+    <h2>Register Farmer (Regex Validated)</h2>
+    <form method="post">
+      <input type="hidden" name="action" value="add_farmer">
+      <div class="form-grid">
+        <div class="form-field">
+          <label for="farmer_id">Farmer ID</label>
+          <input id="farmer_id" name="farmer_id" placeholder="FRM-1006" required>
+          <span class="hint">Pattern: FRM-XXXX</span>
+        </div>
+        <div class="form-field">
+          <label for="name">Full Name</label>
+          <input id="name" name="name" placeholder="Ramesh Kulkarni" required>
+        </div>
+        <div class="form-field">
+          <label for="phone">Phone</label>
+          <input id="phone" name="phone" placeholder="+919876543210" required>
+          <span class="hint">10-digit mobile (+91 optional)</span>
+        </div>
+        <div class="form-field">
+          <label for="email">Email</label>
+          <input id="email" name="email" type="email" placeholder="ramesh@agri.in" required>
+        </div>
+        <div class="form-field">
+          <label for="village">Village</label>
+          <input id="village" name="village" placeholder="Niphad" required>
+        </div>
+        <div class="form-field">
+          <label for="district">District</label>
+          <input id="district" name="district" placeholder="Nashik" required>
+        </div>
+        <div class="form-field">
+          <label for="state">State</label>
+          <input id="state" name="state" placeholder="Maharashtra" required>
+        </div>
+      </div>
+      <div class="btn-row">
+        <button class="btn" type="submit">Add Farmer Profile</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>Add Land Parcel</h2>
+    <form method="post">
+      <input type="hidden" name="action" value="add_land">
+      <div class="form-grid">
+        <div class="form-field">
+          <label for="land_id">Land ID</label>
+          <input id="land_id" name="land_id" placeholder="LND-2006" required>
+          <span class="hint">Pattern: LND-XXXX</span>
+        </div>
+        <div class="form-field">
+          <label for="land_farmer_id">Farmer</label>
+          <select id="land_farmer_id" name="farmer_id" required>
+            {% for f in farmers %}
+              <option value="{{ f.farmer_id }}">{{ f.farmer_id }} - {{ f.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-field">
+          <label for="area_hectares">Area (Hectares)</label>
+          <input id="area_hectares" name="area_hectares" type="number" step="0.01" min="0.1" placeholder="2.5" required>
+        </div>
+        <div class="form-field">
+          <label for="soil_type">Soil Type</label>
+          <input id="soil_type" name="soil_type" placeholder="Black Cotton / Alluvial" required>
+        </div>
+        <div class="form-field">
+          <label for="irrigation_type">Irrigation</label>
+          <input id="irrigation_type" name="irrigation_type" placeholder="Drip / Canal / Borewell" required>
+        </div>
+        <div class="form-field">
+          <label for="location">Location</label>
+          <input id="location" name="location" placeholder="Plot North-4, Niphad" required>
+        </div>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-accent" type="submit">Save Land Parcel</button>
+      </div>
+    </form>
+  </div>
+</section>
+
+<section class="card">
+  <h2>Registered Farmers ({{ farmers | length }})</h2>
+  <input class="search-bar" type="search" placeholder="Filter farmers..." data-table-filter="farmers-table">
+  <div class="table-wrap">
+    <table id="farmers-table">
+      <thead>
+        <tr><th>ID</th><th>Name</th><th>Phone</th><th>Email</th><th>Village</th><th>District</th><th>State</th></tr>
+      </thead>
+      <tbody>
+        {% for f in farmers %}
+          <tr>
+            <td><span class="pill">{{ f.farmer_id }}</span></td>
+            <td>{{ f.name }}</td>
+            <td>{{ f.phone }}</td>
+            <td>{{ f.email }}</td>
+            <td>{{ f.village }}</td>
+            <td>{{ f.district }}</td>
+            <td>{{ f.state }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="card">
+  <h2>Land Parcels ({{ lands | length }})</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Land ID</th><th>Farmer ID</th><th>Area (ha)</th><th>Soil Type</th><th>Irrigation</th><th>Location</th></tr>
+      </thead>
+      <tbody>
+        {% for l in lands %}
+          <tr>
+            <td><span class="pill">{{ l.land_id }}</span></td>
+            <td>{{ l.farmer_id }}</td>
+            <td>{{ l.area_hectares }}</td>
+            <td>{{ l.soil_type }}</td>
+            <td>{{ l.irrigation_type }}</td>
+            <td>{{ l.location }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}
