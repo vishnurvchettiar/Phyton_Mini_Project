@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from "react";
-import { fetchBootstrap } from "./api.js";
+import { fetchBootstrap, postJson } from "./api.js";
 import AdminDashboard from "./components/AdminDashboard.jsx";
 import ClientPortal from "./components/ClientPortal.jsx";
+import LoginPage from "./components/LoginPage.jsx";
+import PublicHome from "./components/PublicHome.jsx";
 
 export default function App({ initialState }) {
   const [data, setData] = useState(initialState);
@@ -21,7 +23,7 @@ export default function App({ initialState }) {
 
   useEffect(() => {
     if (!data) {
-      fetchBootstrap(true)
+      fetchBootstrap(false)
         .then(setData)
         .catch(() => {});
     }
@@ -47,6 +49,25 @@ export default function App({ initialState }) {
     }
   }
 
+  function handleLoginSuccess(nextState, redirectTo) {
+    setData(nextState);
+    window.history.pushState({}, "", redirectTo);
+    setRoute(redirectTo);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  async function handleLogout() {
+    try {
+      const res = await postJson("/api/auth/logout", {});
+      setData(res.state);
+      window.history.pushState({}, "", "/");
+      setRoute("/");
+      notify(res.message || "Signed out.", "ok");
+    } catch (err) {
+      notify(err.message || "Sign out failed.", "err");
+    }
+  }
+
   if (!data) {
     return (
       <div style={{ padding: "3rem", textAlign: "center", color: "var(--ink-muted)" }}>
@@ -55,27 +76,81 @@ export default function App({ initialState }) {
     );
   }
 
-  const isAdmin = route.startsWith("/admin");
+  const user = data.user;
+  const isLoginRoute = route === "/login" || route === "/register";
+  const isAdminRoute = route.startsWith("/admin");
+  const isPublicHome = route === "/";
 
-  return (
-    <>
-      {isAdmin ? (
+  let view = null;
+  if (isPublicHome) {
+    view = (
+      <PublicHome
+        data={data}
+        navigate={navigate}
+        onLogout={handleLogout}
+        onOpenAdvisory={setAdvisory}
+      />
+    );
+  } else if (isLoginRoute && !user) {
+    view = (
+      <LoginPage
+        initialMode={route === "/register" ? "register" : "login"}
+        navigate={navigate}
+        onLoginSuccess={handleLoginSuccess}
+        notify={notify}
+      />
+    );
+  } else if (!user) {
+    view = (
+      <LoginPage
+        initialMode="login"
+        navigate={navigate}
+        onLoginSuccess={handleLoginSuccess}
+        notify={notify}
+      />
+    );
+  } else if (isAdminRoute) {
+    if (user.role === "admin") {
+      view = (
         <AdminDashboard
           data={data}
           navigate={navigate}
           onStateUpdate={setData}
           notify={notify}
+          onLogout={handleLogout}
         />
-      ) : (
+      );
+    } else {
+      view = (
         <ClientPortal
           data={data}
-          route={route}
+          route="/dashboard"
           navigate={navigate}
           onStateUpdate={setData}
           notify={notify}
           onOpenAdvisory={setAdvisory}
+          onLogout={handleLogout}
         />
-      )}
+      );
+    }
+  } else {
+    const clientRoute = isLoginRoute ? "/dashboard" : route;
+    view = (
+      <ClientPortal
+        data={data}
+        route={clientRoute}
+        navigate={navigate}
+        onStateUpdate={setData}
+        notify={notify}
+        onOpenAdvisory={setAdvisory}
+        onLogout={handleLogout}
+      />
+    );
+  }
+
+  return (
+    <>
+      {view}
 
       {advisory && (
         <div className="modal-overlay" onClick={() => setAdvisory(null)}>

@@ -8,6 +8,7 @@ export default function ClientPortal({
   onStateUpdate,
   notify,
   onOpenAdvisory,
+  onLogout,
 }) {
   const [folderTab, setFolderTab] = useState(0);
   const [seasonFilter, setSeasonFilter] = useState("All");
@@ -131,7 +132,7 @@ export default function ClientPortal({
   }
 
   const navItems = [
-    { path: "/", label: "Overview" },
+    { path: "/dashboard", label: "Dashboard" },
     { path: "/market-prices", label: "Mandi Rates" },
     { path: "/farmers", label: "Farmers & Land" },
     { path: "/crops", label: "Crops & Stock" },
@@ -149,15 +150,15 @@ export default function ClientPortal({
 
   return (
     <div>
-      {/* Brandemic-Inspired Top Navigation */}
+      {/* Brandemic-Inspired Top Navigation (Client Workspace Only) */}
       <header className="kk-header">
         <div className="kk-header-inner">
-          <div className="kk-brand" onClick={() => navigate("/")}>
+          <div className="kk-brand" onClick={() => navigate("/dashboard")}>
             <span className="kk-logo">KK</span>
             <div>
               <div style={{ fontWeight: 800, fontSize: "0.95rem" }}>KisanKinetic</div>
-              <div style={{ fontSize: "0.72rem", color: "var(--ink-muted)" }}>
-                Group 6 · Smart Agriculture
+              <div style={{ fontSize: "0.72rem", color: "var(--emerald)" }}>
+                Client · {data.user?.name}
               </div>
             </div>
           </div>
@@ -178,28 +179,35 @@ export default function ClientPortal({
           <div style={{ display: "flex", gap: "0.55rem", flexWrap: "wrap" }}>
             <button
               type="button"
-              className="btn-shine btn-ghost"
-              onClick={() => navigate("/admin")}
-            >
-              Admin Console →
-            </button>
-            <button
-              type="button"
               className="btn-shine btn-violet"
               onClick={() => {
-                navigate("/");
+                navigate("/dashboard");
                 setFolderTab(1);
               }}
             >
               Book Dispatch
+            </button>
+            <button
+              type="button"
+              className="btn-shine btn-ghost"
+              onClick={() => navigate("/")}
+            >
+              Public Site
+            </button>
+            <button
+              type="button"
+              className="btn-shine btn-ghost"
+              onClick={onLogout}
+            >
+              Sign Out
             </button>
           </div>
         </div>
       </header>
 
       <main className="kk-main">
-        {/* HOME OVERVIEW (Brandemic Design 1 · KisanKinetic) */}
-        {route === "/" && (
+        {/* CLIENT DASHBOARD OVERVIEW */}
+        {route === "/dashboard" && (
           <div className="anim-rise">
             <section className="kk-hero">
               <div className="kk-eyebrow">
@@ -660,19 +668,19 @@ export default function ClientPortal({
             {/* Brandemic Emerald Radial Glow Closing CTA */}
             <section className="emerald-cta">
               <h2 style={{ margin: 0, fontSize: "clamp(1.4rem, 3vw, 2.2rem)" }}>
-                Grow smarter. Monitor everything in one place.
+                Grow smarter. Export verified records anytime.
               </h2>
               <p style={{ color: "#a7f3d0", maxWidth: 560, margin: "0.65rem auto 1.35rem", fontSize: "0.92rem" }}>
-                Switch to the Admin Dashboard anytime to oversee every client farmer, pending booking,
-                harvest log, and multi-format export.
+                Inspect Matplotlib production charts, NumPy analytics, and synchronized CSV, JSON,
+                Text, Pickle, and Binary Struct downloads.
               </p>
               <div style={{ display: "flex", justifyContent: "center", gap: "0.7rem", flexWrap: "wrap" }}>
                 <button
                   type="button"
                   className="btn-shine btn-emerald"
-                  onClick={() => navigate("/admin")}
+                  onClick={() => navigate("/reports")}
                 >
-                  Launch Admin Dashboard →
+                  View Reports &amp; Charts →
                 </button>
                 <a className="btn-shine btn-ghost" href="/download/csv">
                   Download CSV Bundle (.zip)
@@ -1137,25 +1145,10 @@ export default function ClientPortal({
 
             <div className="dark-card" style={{ marginBottom: "1.25rem" }}>
               <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", marginBottom: "1rem" }}>
-                <h3 style={{ margin: 0 }}>Inventory Stock, LIFO Undo Stack &amp; FIFO Queue</h3>
-                <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    className="btn-shine btn-ghost"
-                    onClick={() => runAction(() => postJson("/api/inventory/undo", {}))}
-                  >
-                    Pop Undo Stack (LIFO)
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    className="btn-shine btn-emerald"
-                    onClick={() => runAction(() => postJson("/api/inventory/process-dispatch", {}))}
-                  >
-                    Process Next FIFO ({data.inventory?.dispatch_queue?.length || 0})
-                  </button>
-                </div>
+                <h3 style={{ margin: 0 }}>Warehouse Inventory &amp; Pending FIFO Queue</h3>
+                <span className="tag tag-amber">
+                  {data.inventory?.dispatch_queue?.length || 0} pending admin approval
+                </span>
               </div>
               <div className="table-wrap">
                 <table>
@@ -1707,14 +1700,21 @@ export default function ClientPortal({
           </div>
         </div>
         <div>
-          <strong style={{ color: "#fff" }}>Administration</strong>
-          <div style={{ marginTop: "0.5rem" }}>
+          <strong style={{ color: "#fff" }}>Account</strong>
+          <div style={{ marginTop: "0.5rem", display: "flex", gap: "0.55rem", flexWrap: "wrap" }}>
             <button
               type="button"
               className="btn-shine btn-ghost"
-              onClick={() => navigate("/admin")}
+              onClick={() => navigate("/")}
             >
-              Open Admin Dashboard →
+              Public Website
+            </button>
+            <button
+              type="button"
+              className="btn-shine btn-ghost"
+              onClick={onLogout}
+            >
+              Sign Out
             </button>
           </div>
         </div>

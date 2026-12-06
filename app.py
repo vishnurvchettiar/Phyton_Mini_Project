@@ -3,6 +3,7 @@
 import io
 import os
 import zipfile
+from functools import wraps
 
 from flask import (
     Flask,
@@ -12,6 +13,7 @@ from flask import (
     render_template,
     request,
     send_file,
+    session,
     url_for,
 )
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -42,10 +44,97 @@ if not config.STRUCT_MARKET_FILE.exists() or not config.PICKLE_DATA_FILE.exists(
     data_manager.sync_all_formats()
 
 
+def _current_user() -> dict | None:
+    user = session.get("user")
+    return user if isinstance(user, dict) else None
+
+
+def _require_login_page(fn):
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        if not _current_user():
+            return redirect(url_for("login_page"))
+        return fn(*args, **kwargs)
+
+    return wrapper
+
+
+def _require_admin_page(fn):
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        user = _current_user()
+        if not user:
+            return redirect(url_for("login_page"))
+        if user.get("role") != "admin":
+            return (
+                jsonify(
+                    {
+                        "error": "Forbidden: Admin privileges required.",
+                        "redirect": "/dashboard",
+                    }
+                ),
+                403,
+            )
+        return fn(*args, **kwargs)
+
+    return wrapper
+
+
+def _require_login_api(fn):
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        if not _current_user():
+            return jsonify({"ok": False, "error": "Authentication required."}), 401
+        return fn(*args, **kwargs)
+
+    return wrapper
+
+
+def _require_admin_api(fn):
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        user = _current_user()
+        if not user:
+            return jsonify({"ok": False, "error": "Authentication required."}), 401
+        if user.get("role") != "admin":
+            return jsonify({"ok": False, "error": "Admin access required."}), 403
+        return fn(*args, **kwargs)
+
+    return wrapper
+
+
+def _build_public_payload(initial_path: str = "/") -> dict:
+    """Return safe public website payload without exposing private client/admin dashboards."""
+    yield_summary = analyze_crop_yields(data_manager.cultivations, data_manager.crops)
+    market_summary = analyze_market_prices(data_manager.market_prices)
+    weather_feed = fetch_live_weather(force_refresh=False)
+    advisories = fetch_agri_advisories()
+
+    return {
+        "user": None,
+        "initial_path": initial_path,
+        "kpis": yield_summary["kpis"],
+        "counts": {
+            "farmers": len(data_manager.farmers),
+            "lands": len(data_manager.lands),
+            "crops": len(data_manager.crops),
+            "active_markets": len(data_manager.inventory.active_markets),
+        },
+        "crops": [c.to_dict() for c in data_manager.crops],
+        "recommendations": market_summary["recommendations"],
+        "weather_feed": weather_feed,
+        "advisories": advisories["data"],
+    }
+
+
 def _build_bootstrap_payload(
     include_charts: bool = False, initial_path: str = "/"
 ) -> dict:
-    """Assemble full system, client activity, analytics, and report state for React."""
+    """Assemble role-appropriate data for Public Website, Client Dashboard, or Admin Dashboard."""
+    user = _current_user()
+    if not user:
+        return _build_public_payload(initial_path=initial_path)
+
     yield_summary = analyze_crop_yields(data_manager.cultivations, data_manager.crops)
     weather_stats = analyze_weather_and_soil(data_manager.weather_soil)
     correlation = correlate_weather_with_yield(
@@ -64,7 +153,8 @@ def _build_bootstrap_payload(
         }
     )
 
-    return {
+    payload = {
+        "user": user,
         "initial_path": initial_path,
         "kpis": yield_summary["kpis"],
         "counts": {
@@ -108,8 +198,12 @@ def _build_bootstrap_payload(
             "binary_preview": data_manager.read_binary_market_preview()[:8],
             "charts": charts,
         },
-        "client_activity": data_manager.client_activity,
-        "storage_status": [
+    }
+
+    if user.get("role") == "admin":
+        payload["client_activity"] = data_manager.client_activity
+        payload["users"] = data_manager.list_user_summaries()
+        payload["storage_status"] = [
             {"format": "CSV Tables", "path": "data/*.csv", "status": "Synced"},
             {
                 "format": "JSON Snapshot",
@@ -126,8 +220,9 @@ def _build_bootstrap_payload(
                 "path": "data/market_records.bin",
                 "status": "Synced",
             },
-        ],
-    }
+        ]
+
+    return payload
 
 
 def _render_spa(include_charts: bool = False):
@@ -139,17 +234,48 @@ def _render_spa(include_charts: bool = False):
 
 @app.route("/")
 def index():
-    """Client portal overview."""
+    """Proper public landing website (no dashboards exposed prior to login)."""
+    return _render_spa()
+
+
+@app.route("/login")
+def login_page():
+    """Dedicated sign-in page."""
+    user = _current_user()
+    if user:
+        return redirect(
+            url_for("admin_page" if user.get("role") == "admin" else "client_dashboard")
+        )
+    return _render_spa()
+
+
+@app.route("/register")
+def register_page():
+    """Dedicated client registration page."""
+    user = _current_user()
+    if user:
+        return redirect(
+            url_for("admin_page" if user.get("role") == "admin" else "client_dashboard")
+        )
+    return _render_spa()
+
+
+@app.route("/dashboard")
+@_require_login_page
+def client_dashboard():
+    """Authenticated client dashboard."""
     return _render_spa()
 
 
 @app.route("/admin")
+@_require_admin_page
 def admin_page():
-    """Admin dashboard showing all system datasets and live client-side activity."""
+    """Authenticated Admin dashboard showing all system datasets and client-side activity."""
     return _render_spa(include_charts=True)
 
 
 @app.route("/farmers", methods=["GET", "POST"])
+@_require_login_page
 def farmers_page():
     """Manage farmer profiles and agricultural land parcels."""
     if request.method == "POST":
@@ -186,6 +312,7 @@ def farmers_page():
 
 
 @app.route("/crops", methods=["GET", "POST"])
+@_require_login_page
 def crops_page():
     """Manage crop catalog, cultivation records, and inventory stack/queue."""
     if request.method == "POST":
@@ -194,7 +321,7 @@ def crops_page():
             if action == "add_crop":
                 crop = data_manager.add_crop(request.form.to_dict())
                 data_manager.log_activity(
-                    "Client Catalog",
+                    _current_user()["name"],
                     f"Added crop {crop.crop_code} ({crop.crop_name})",
                     category="Crop",
                     status="Synced",
@@ -212,21 +339,6 @@ def crops_page():
                     f"Cultivation {rec.record_id} recorded & added {rec.yield_kg} kg to inventory.",
                     "success",
                 )
-            elif action == "undo_stock":
-                reverted = data_manager.inventory.undo_last_transaction()
-                if reverted:
-                    data_manager.log_activity(
-                        "Inventory Stack",
-                        f"Reverted {reverted['action']} {reverted['quantity_kg']} kg of {reverted['crop_code']}",
-                        category="Inventory",
-                        status="Synced",
-                    )
-                    flash(
-                        f"Undo stack popped: {reverted['action']} {reverted['quantity_kg']} kg of {reverted['crop_code']}.",
-                        "info",
-                    )
-                else:
-                    flash("Transaction stack is empty.", "info")
             elif action == "enqueue_dispatch":
                 order = data_manager.inventory.enqueue_dispatch(
                     order_id=request.form.get("order_id", ""),
@@ -235,7 +347,7 @@ def crops_page():
                     quantity_kg=float(request.form.get("quantity_kg", 0)),
                 )
                 data_manager.log_activity(
-                    "Client Dispatch",
+                    _current_user()["name"],
                     f"Booked {order.order_id}: {order.quantity_kg} kg {order.crop_code} -> {order.market_name}",
                     category="Booking",
                     status="Pending",
@@ -244,21 +356,6 @@ def crops_page():
                     f"Queued dispatch {order.order_id} ({order.quantity_kg} kg -> {order.market_name}).",
                     "success",
                 )
-            elif action == "process_dispatch":
-                processed = data_manager.inventory.process_next_dispatch()
-                if processed:
-                    data_manager.log_activity(
-                        "Admin Dispatch",
-                        f"Processed {processed.order_id}: {processed.quantity_kg} kg -> {processed.market_name}",
-                        category="Booking",
-                        status="Approved",
-                    )
-                    flash(
-                        f"Dispatched {processed.order_id}: {processed.quantity_kg} kg to {processed.market_name}.",
-                        "success",
-                    )
-                else:
-                    flash("Dispatch FIFO queue is empty.", "info")
         except (ValidationError, ValueError) as exc:
             flash(f"Action failed: {exc}", "error")
         return redirect(url_for("crops_page"))
@@ -267,6 +364,7 @@ def crops_page():
 
 
 @app.route("/weather", methods=["GET", "POST"])
+@_require_login_page
 def weather_page():
     """Record rainfall, temperature, and soil NPK/pH telemetry plus live weather feed."""
     if request.method == "POST":
@@ -274,7 +372,7 @@ def weather_page():
         if action == "refresh_live":
             feed = fetch_live_weather(force_refresh=True)
             data_manager.log_activity(
-                "Weather Feed",
+                _current_user()["name"],
                 f"Refreshed live Open-Meteo telemetry ({feed['source']})",
                 category="Weather",
                 status="Active",
@@ -298,6 +396,7 @@ def weather_page():
 
 
 @app.route("/market-prices", methods=["GET", "POST"])
+@_require_login_page
 def market_page():
     """Maintain market price records and run permitted web extraction."""
     if request.method == "POST":
@@ -313,7 +412,7 @@ def market_page():
                 except ValidationError:
                     continue
             data_manager.log_activity(
-                "Mandi Scraper",
+                _current_user()["name"],
                 f"Extracted {len(scraped['data'])} prices from {scraped['source']} ({added} new)",
                 category="Market",
                 status="Synced",
@@ -327,7 +426,7 @@ def market_page():
         try:
             price = data_manager.add_market_price(request.form.to_dict())
             data_manager.log_activity(
-                "Mandi Price",
+                _current_user()["name"],
                 f"Recorded {price.price_id}: {price.crop_code} @ ₹{price.price_per_quintal} ({price.market_name})",
                 category="Market",
                 status="Synced",
@@ -341,6 +440,7 @@ def market_page():
 
 
 @app.route("/analysis")
+@_require_login_page
 def analysis_page():
     """Display NumPy & Pandas yield, weather correlation, and market spread analytics."""
     return _render_spa()
@@ -348,12 +448,14 @@ def analysis_page():
 
 @app.route("/reports")
 @app.route("/reports/<report_type>")
+@_require_login_page
 def reports_page(report_type: str = "all"):
     """Display crop-wise, season-wise, and market-wise reports with Matplotlib charts."""
     return _render_spa(include_charts=True)
 
 
 @app.route("/download/<fmt>")
+@_require_login_page
 def download_format(fmt: str):
     """Download stored agricultural records in CSV, JSON, TXT, Pickle, or Struct Binary format."""
     data_manager.sync_all_formats()
@@ -390,7 +492,7 @@ def download_format(fmt: str):
 
 @app.route("/api/summary")
 def api_summary():
-    """JSON API summary endpoint for programmatic verification."""
+    """Public JSON health & summary endpoint for Render health checks."""
     return jsonify(
         {
             "kpis": analyze_crop_yields(data_manager.cultivations, data_manager.crops)[
@@ -409,14 +511,118 @@ def api_summary():
     )
 
 
+# ---------------- Authentication Endpoints ----------------
+
+
+@app.route("/api/auth/me")
+def api_auth_me():
+    return jsonify({"user": _current_user()})
+
+
+@app.route("/api/auth/login", methods=["POST"])
+def api_auth_login():
+    payload = request.get_json(silent=True) or {}
+    identifier = str(payload.get("identifier", "")).strip()
+    password = str(payload.get("password", ""))
+
+    user = data_manager.authenticate_user(identifier, password)
+    if not user:
+        return (
+            jsonify({"ok": False, "error": "Invalid email/username or password."}),
+            401,
+        )
+
+    session["user"] = user
+    if user["role"] == "client":
+        data_manager.log_activity(
+            f"{user['name']} ({user['user_id']})",
+            "Signed into Client Dashboard",
+            category="Auth",
+            status="Active",
+        )
+        redirect_to = "/dashboard"
+        include_charts = False
+    else:
+        redirect_to = "/admin"
+        include_charts = True
+
+    return jsonify(
+        {
+            "ok": True,
+            "user": user,
+            "redirect_to": redirect_to,
+            "message": f"Welcome back, {user['name']}!",
+            "state": _build_bootstrap_payload(
+                include_charts=include_charts, initial_path=redirect_to
+            ),
+        }
+    )
+
+
+@app.route("/api/auth/register", methods=["POST"])
+def api_auth_register():
+    payload = request.get_json(silent=True) or {}
+    try:
+        user = data_manager.register_client_user(
+            name=str(payload.get("name", "")),
+            email=str(payload.get("email", "")),
+            password=str(payload.get("password", "")),
+            farmer_id=str(payload.get("farmer_id", "")),
+        )
+    except ValidationError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+
+    session["user"] = user
+    data_manager.log_activity(
+        f"{user['name']} ({user['user_id']})",
+        f"Created new client account ({user['email']})",
+        category="Auth",
+        status="Active",
+    )
+    return jsonify(
+        {
+            "ok": True,
+            "user": user,
+            "redirect_to": "/dashboard",
+            "message": f"Account created for {user['name']}!",
+            "state": _build_bootstrap_payload(initial_path="/dashboard"),
+        }
+    )
+
+
+@app.route("/api/auth/logout", methods=["POST"])
+def api_auth_logout():
+    user = _current_user()
+    if user and user.get("role") == "client":
+        data_manager.log_activity(
+            f"{user['name']} ({user['user_id']})",
+            "Signed out of Client Dashboard",
+            category="Auth",
+            status="Synced",
+        )
+    session.pop("user", None)
+    return jsonify(
+        {
+            "ok": True,
+            "redirect_to": "/",
+            "message": "Signed out safely.",
+            "state": _build_public_payload(initial_path="/"),
+        }
+    )
+
+
+# ---------------- Bootstrap & Protected CRUD APIs ----------------
+
+
 @app.route("/api/bootstrap")
 def api_bootstrap():
-    """Full JSON snapshot powering the ReactJS Client Portal and Admin Dashboard."""
+    """Role-aware bootstrap snapshot for React."""
     include_charts = request.args.get("charts", "0") == "1"
     return jsonify(_build_bootstrap_payload(include_charts=include_charts))
 
 
 @app.route("/api/farmers", methods=["POST"])
+@_require_login_api
 def api_add_farmer():
     payload = request.get_json(silent=True) or {}
     try:
@@ -439,6 +645,7 @@ def api_add_farmer():
 
 
 @app.route("/api/lands", methods=["POST"])
+@_require_login_api
 def api_add_land():
     payload = request.get_json(silent=True) or {}
     try:
@@ -461,12 +668,13 @@ def api_add_land():
 
 
 @app.route("/api/crops", methods=["POST"])
+@_require_login_api
 def api_add_crop():
     payload = request.get_json(silent=True) or {}
     try:
         crop = data_manager.add_crop(payload)
         data_manager.log_activity(
-            "Client Catalog",
+            _current_user()["name"],
             f"Added crop {crop.crop_code} ({crop.crop_name})",
             category="Crop",
             status="Synced",
@@ -483,6 +691,7 @@ def api_add_crop():
 
 
 @app.route("/api/cultivations", methods=["POST"])
+@_require_login_api
 def api_add_cultivation():
     payload = request.get_json(silent=True) or {}
     try:
@@ -505,6 +714,7 @@ def api_add_cultivation():
 
 
 @app.route("/api/weather", methods=["POST"])
+@_require_login_api
 def api_add_weather():
     payload = request.get_json(silent=True) or {}
     try:
@@ -527,10 +737,11 @@ def api_add_weather():
 
 
 @app.route("/api/weather/refresh", methods=["POST"])
+@_require_login_api
 def api_refresh_weather():
     feed = fetch_live_weather(force_refresh=True)
     data_manager.log_activity(
-        "Weather Feed",
+        _current_user()["name"],
         f"Refreshed Open-Meteo telemetry ({feed['source']})",
         category="Weather",
         status="Active",
@@ -545,12 +756,13 @@ def api_refresh_weather():
 
 
 @app.route("/api/market-prices", methods=["POST"])
+@_require_login_api
 def api_add_market_price():
     payload = request.get_json(silent=True) or {}
     try:
         price = data_manager.add_market_price(payload)
         data_manager.log_activity(
-            "Mandi Price",
+            _current_user()["name"],
             f"Recorded {price.price_id}: {price.crop_code} @ ₹{price.price_per_quintal} ({price.market_name})",
             category="Market",
             status="Synced",
@@ -567,6 +779,7 @@ def api_add_market_price():
 
 
 @app.route("/api/market-prices/scrape", methods=["POST"])
+@_require_login_api
 def api_scrape_market_prices():
     payload = request.get_json(silent=True) or {}
     custom_url = str(payload.get("source_url", "")).strip() or None
@@ -579,7 +792,7 @@ def api_scrape_market_prices():
         except ValidationError:
             continue
     data_manager.log_activity(
-        "Mandi Scraper",
+        _current_user()["name"],
         f"Extracted {len(scraped['data'])} prices from {scraped['source']} ({added} new)",
         category="Market",
         status="Synced",
@@ -594,6 +807,7 @@ def api_scrape_market_prices():
 
 
 @app.route("/api/inventory/dispatch", methods=["POST"])
+@_require_login_api
 def api_enqueue_dispatch():
     payload = request.get_json(silent=True) or {}
     try:
@@ -603,7 +817,8 @@ def api_enqueue_dispatch():
             market_name=str(payload.get("market_name", "")),
             quantity_kg=float(payload.get("quantity_kg", 0)),
         )
-        actor = str(payload.get("actor", "Client Portal")).strip() or "Client Portal"
+        user = _current_user()
+        actor = str(payload.get("actor", "")).strip() or user["name"]
         data_manager.log_activity(
             actor,
             f"Booked dispatch {order.order_id}: {order.quantity_kg} kg {order.crop_code} -> {order.market_name}",
@@ -622,6 +837,7 @@ def api_enqueue_dispatch():
 
 
 @app.route("/api/inventory/process-dispatch", methods=["POST"])
+@_require_admin_api
 def api_process_dispatch():
     try:
         processed = data_manager.inventory.process_next_dispatch()
@@ -630,7 +846,7 @@ def api_process_dispatch():
                 {
                     "ok": True,
                     "message": "Dispatch FIFO queue is empty.",
-                    "state": _build_bootstrap_payload(),
+                    "state": _build_bootstrap_payload(include_charts=True),
                 }
             )
         data_manager.log_activity(
@@ -643,7 +859,7 @@ def api_process_dispatch():
             {
                 "ok": True,
                 "message": f"Dispatched {processed.order_id}: {processed.quantity_kg} kg to {processed.market_name}.",
-                "state": _build_bootstrap_payload(),
+                "state": _build_bootstrap_payload(include_charts=True),
             }
         )
     except ValueError as exc:
@@ -651,6 +867,7 @@ def api_process_dispatch():
 
 
 @app.route("/api/inventory/undo", methods=["POST"])
+@_require_admin_api
 def api_undo_inventory():
     reverted = data_manager.inventory.undo_last_transaction()
     if not reverted:
@@ -658,7 +875,7 @@ def api_undo_inventory():
             {
                 "ok": True,
                 "message": "Transaction stack is empty.",
-                "state": _build_bootstrap_payload(),
+                "state": _build_bootstrap_payload(include_charts=True),
             }
         )
     data_manager.log_activity(
@@ -671,12 +888,13 @@ def api_undo_inventory():
         {
             "ok": True,
             "message": f"Undo stack popped: {reverted['action']} {reverted['quantity_kg']} kg of {reverted['crop_code']}.",
-            "state": _build_bootstrap_payload(),
+            "state": _build_bootstrap_payload(include_charts=True),
         }
     )
 
 
 @app.route("/api/admin/activity/<activity_id>/approve", methods=["POST"])
+@_require_admin_api
 def api_approve_activity(activity_id: str):
     item = data_manager.approve_activity(activity_id)
     if not item:
@@ -693,6 +911,7 @@ def api_approve_activity(activity_id: str):
 
 
 @app.route("/api/admin/sync", methods=["POST"])
+@_require_admin_api
 def api_admin_sync():
     data_manager.sync_all_formats()
     data_manager.log_activity(

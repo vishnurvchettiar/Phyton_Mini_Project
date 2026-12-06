@@ -1,7 +1,13 @@
 import React, { useMemo, useState } from "react";
 import { postJson } from "../api.js";
 
-export default function AdminDashboard({ data, navigate, onStateUpdate, notify }) {
+export default function AdminDashboard({
+  data,
+  navigate,
+  onStateUpdate,
+  notify,
+  onLogout,
+}) {
   const [section, setSection] = useState("overview");
   const [clientFilter, setClientFilter] = useState("All");
   const [search, setSearch] = useState("");
@@ -120,7 +126,15 @@ export default function AdminDashboard({ data, navigate, onStateUpdate, notify }
             style={{ width: "100%", marginTop: "0.7rem", padding: "0.45rem 0.75rem", fontSize: "0.76rem" }}
             onClick={() => navigate("/")}
           >
-            ← View Client Website
+            Public Website
+          </button>
+          <button
+            type="button"
+            className="btn-shine btn-ghost"
+            style={{ width: "100%", marginTop: "0.45rem", padding: "0.45rem 0.75rem", fontSize: "0.76rem" }}
+            onClick={onLogout}
+          >
+            Sign Out
           </button>
         </div>
       </aside>
@@ -148,9 +162,16 @@ export default function AdminDashboard({ data, navigate, onStateUpdate, notify }
             <button
               type="button"
               className="btn-shine btn-emerald"
-              onClick={() => navigate("/")}
+              onClick={() => navigate("/dashboard")}
             >
-              Client Website →
+              Inspect Client View
+            </button>
+            <button
+              type="button"
+              className="btn-shine btn-ghost"
+              onClick={onLogout}
+            >
+              Sign Out
             </button>
           </div>
         </header>
@@ -301,6 +322,45 @@ export default function AdminDashboard({ data, navigate, onStateUpdate, notify }
                 ))}
               </div>
             </section>
+          )}
+
+          {/* REGISTERED ACCOUNTS (CLIENTS & ADMINS) */}
+          {section === "clients" && (
+            <div className="dark-card" style={{ marginBottom: "1.5rem" }}>
+              <h3 style={{ marginTop: 0 }}>
+                Registered Portal Accounts ({data.users?.length || 0})
+              </h3>
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>User ID</th>
+                      <th>Name</th>
+                      <th>Email</th>
+                      <th>Role</th>
+                      <th>Farmer ID</th>
+                      <th>Last Login</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(data.users || []).map((u) => (
+                      <tr key={u.user_id}>
+                        <td><span className="tag tag-violet">{u.user_id}</span></td>
+                        <td><strong>{u.name}</strong></td>
+                        <td>{u.email}</td>
+                        <td>
+                          <span className={`tag ${u.role === "admin" ? "tag-amber" : "tag-emerald"}`}>
+                            {u.role}
+                          </span>
+                        </td>
+                        <td>{u.farmer_id || "—"}</td>
+                        <td>{u.last_login || "Never"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
           )}
 
           {/* OVERVIEW QUICK GRID OR FULL FARMERS/LAND VIEW */}

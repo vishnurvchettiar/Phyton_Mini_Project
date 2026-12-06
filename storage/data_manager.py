@@ -4,6 +4,8 @@ import json
 import threading
 from datetime import UTC, datetime
 
+from werkzeug.security import check_password_hash, generate_password_hash
+
 import config
 from models import (
     Crop,
@@ -45,6 +47,7 @@ class AgriDataManager:
         self.weather_soil: list[WeatherSoilRecord] = []
         self.market_prices: list[MarketPriceRecord] = []
         self.client_activity: list[dict] = []
+        self.users: list[dict] = []
         self.inventory = CropInventoryManager()
         self._lock = threading.RLock()
         self.load_all()
@@ -76,6 +79,134 @@ class AgriDataManager:
         ]
         self.inventory.load_from_records(self.cultivations, self.market_prices)
         self._load_client_activity()
+        self._load_users()
+
+    def _load_users(self) -> None:
+        """Load persisted user accounts or create default admin & client demo accounts."""
+        if config.USERS_FILE.exists():
+            try:
+                loaded = json.loads(config.USERS_FILE.read_text(encoding="utf-8"))
+                if isinstance(loaded, list) and loaded:
+                    self.users = loaded
+                    return
+            except (OSError, json.JSONDecodeError):
+                pass
+
+        self.users = [
+            {
+                "user_id": "USR-0001",
+                "name": "System Administrator",
+                "email": "admin@kisankinetic.in",
+                "username": "admin",
+                "role": "admin",
+                "farmer_id": "",
+                "password_hash": generate_password_hash("admin123"),
+                "created_at": "2026-03-28T06:00:00+00:00",
+                "last_login": None,
+            },
+            {
+                "user_id": "USR-1001",
+                "name": "Arjun Deshmukh",
+                "email": "arjun.deshmukh@agri.in",
+                "username": "arjun",
+                "role": "client",
+                "farmer_id": "FRM-1001",
+                "password_hash": generate_password_hash("farmer123"),
+                "created_at": "2026-03-28T06:05:00+00:00",
+                "last_login": None,
+            },
+            {
+                "user_id": "USR-1002",
+                "name": "Harpreet Singh",
+                "email": "harpreet.singh@agri.in",
+                "username": "harpreet",
+                "role": "client",
+                "farmer_id": "FRM-1002",
+                "password_hash": generate_password_hash("farmer123"),
+                "created_at": "2026-03-28T06:10:00+00:00",
+                "last_login": None,
+            },
+        ]
+        self._save_users()
+
+    def _save_users(self) -> None:
+        config.USERS_FILE.parent.mkdir(parents=True, exist_ok=True)
+        config.USERS_FILE.write_text(
+            json.dumps(self.users, indent=2, ensure_ascii=False),
+            encoding="utf-8",
+        )
+
+    @staticmethod
+    def _public_user(user: dict) -> dict:
+        return {
+            "user_id": user["user_id"],
+            "name": user["name"],
+            "email": user["email"],
+            "username": user["username"],
+            "role": user["role"],
+            "farmer_id": user.get("farmer_id", ""),
+            "created_at": user.get("created_at", ""),
+            "last_login": user.get("last_login"),
+        }
+
+    def list_user_summaries(self) -> list[dict]:
+        """Return safe user records (without password hashes) for Admin oversight."""
+        return [self._public_user(u) for u in self.users]
+
+    def authenticate_user(self, identifier: str, password: str) -> dict | None:
+        """Verify credentials by email or username and update last_login."""
+        ident = identifier.strip().lower()
+        if not ident or not password:
+            return None
+        with self._lock:
+            for user in self.users:
+                if (
+                    user["email"].lower() == ident or user["username"].lower() == ident
+                ) and check_password_hash(user["password_hash"], password):
+                    user["last_login"] = datetime.now(UTC).isoformat(timespec="seconds")
+                    self._save_users()
+                    return self._public_user(user)
+        return None
+
+    def register_client_user(
+        self, name: str, email: str, password: str, farmer_id: str = ""
+    ) -> dict:
+        """Register a new client account (role is always 'client')."""
+        clean_name = name.strip()
+        clean_email = email.strip().lower()
+        if len(clean_name) < 2:
+            raise ValidationError(["Full name must be at least 2 characters."])
+        if "@" not in clean_email or "." not in clean_email:
+            raise ValidationError(["Please enter a valid email address."])
+        if len(password) < 6:
+            raise ValidationError(["Password must be at least 6 characters."])
+
+        with self._lock:
+            if any(u["email"].lower() == clean_email for u in self.users):
+                raise ValidationError(["An account with this email already exists."])
+            max_num = max(
+                (
+                    int(u["user_id"].split("-")[1])
+                    for u in self.users
+                    if "-" in u["user_id"] and u["user_id"].split("-")[1].isdigit()
+                ),
+                default=1000,
+            )
+            username = clean_email.split("@")[0]
+            new_user = {
+                "user_id": f"USR-{max_num + 1}",
+                "name": clean_name,
+                "email": clean_email,
+                "username": username,
+                "role": "client",
+                "farmer_id": farmer_id.strip().upper(),
+                "password_hash": generate_password_hash(password),
+                "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
+                "last_login": datetime.now(UTC).isoformat(timespec="seconds"),
+            }
+            self.users.append(new_user)
+            self._save_users()
+            return self._public_user(new_user)
 
     def _load_client_activity(self) -> None:
         """Load persisted client-side activity feed or initialize realistic seed entries."""
