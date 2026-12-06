@@ -1,10 +1,14 @@
 {% extends "base.html" %}
 {% block title %}Market Prices · Smart Agriculture System{% endblock %}
+{% block page_heading %}Mandi Prices &amp; Web Extraction{% endblock %}
 
 {% block content %}
 <section class="grid-2">
-  <div class="card">
-    <h2>Extract Market Prices (Permitted Web Scraper)</h2>
+  <div class="card anim-card" style="--stagger: 0;">
+    <div class="card-header">
+      <h2>Extract Market Prices</h2>
+      <span class="pill">Permitted BS4 Scraper</span>
+    </div>
     <p class="hint">Checks <code>robots.txt</code> first, parses HTML tables with BeautifulSoup, caches results, and safely falls back to the sample mandi feed if offline.</p>
     <form method="post">
       <input type="hidden" name="action" value="scrape_prices">
@@ -18,8 +22,11 @@
     </form>
   </div>
 
-  <div class="card">
-    <h2>Add Manual Market Price Record</h2>
+  <div class="card anim-card" style="--stagger: 1;">
+    <div class="card-header">
+      <h2>Add Manual Market Price Record</h2>
+      <span class="pill pill-amber">4-Format Sync</span>
+    </div>
     <form method="post">
       <input type="hidden" name="action" value="add_price">
       <div class="form-grid">
@@ -67,11 +74,14 @@
   </div>
 </section>
 
-<section class="card">
-  <h2>Best Market Recommendations by Crop</h2>
+<section class="card anim-card" style="--stagger: 2;">
+  <div class="card-header">
+    <h2>Best Market Recommendations by Crop</h2>
+    <span class="pill pill-amber">Top Mandi Picks</span>
+  </div>
   <div class="table-wrap">
     <table>
-      <thead><tr><th>Crop Code</th><th>Crop Name</th><th>Best Market</th><th>State</th><th>Highest Price (INR/Qtl)</th><th>Date</th></tr></thead>
+      <thead><tr><th>Crop Code</th><th>Crop Name</th><th>Best Market</th><th>State</th><th>Spread Meter</th><th>Highest Price (INR/Qtl)</th><th>Date</th></tr></thead>
       <tbody>
         {% for rec in recommendations %}
           <tr>
@@ -79,7 +89,12 @@
             <td>{{ rec.crop_name }}</td>
             <td><strong>{{ rec.best_market }}</strong></td>
             <td>{{ rec.state }}</td>
-            <td><strong>₹{{ rec.best_price_per_quintal }}</strong></td>
+            <td>
+              <div class="telemetry-bar">
+                <div class="telemetry-fill" data-bar-width="{{ [((rec.best_price_per_quintal / 5500) * 100) | round(0), 100] | min }}%"></div>
+              </div>
+            </td>
+            <td class="price-text">₹{{ rec.best_price_per_quintal }}</td>
             <td>{{ rec.recorded_date }}</td>
           </tr>
         {% endfor %}
@@ -88,9 +103,14 @@
   </div>
 </section>
 
-<section class="card">
-  <h2>All Market Price Records ({{ prices | length }})</h2>
-  <input class="search-bar" type="search" placeholder="Filter market prices..." data-table-filter="prices-table">
+<section class="card anim-card" style="--stagger: 3;">
+  <div class="card-header">
+    <h2>All Market Price Records ({{ prices | length }})</h2>
+    <span class="hint" data-filter-count="prices-table"></span>
+  </div>
+  <div class="search-row">
+    <input class="search-bar" type="search" placeholder="Filter market prices by crop, mandi, source..." data-table-filter="prices-table">
+  </div>
   <div class="table-wrap">
     <table id="prices-table">
       <thead>
@@ -103,10 +123,10 @@
             <td>{{ p.crop_code }} · {{ p.crop_name }}</td>
             <td>{{ p.market_name }}</td>
             <td>{{ p.state }}</td>
-            <td>₹{{ p.price_per_quintal }}</td>
+            <td class="price-text">₹{{ p.price_per_quintal }}</td>
             <td>{{ p.arrivals_tonnes }}</td>
             <td>{{ p.recorded_date }}</td>
-            <td><span class="pill">{{ p.source }}</span></td>
+            <td><span class="pill pill-amber">{{ p.source }}</span></td>
           </tr>
         {% endfor %}
       </tbody>
