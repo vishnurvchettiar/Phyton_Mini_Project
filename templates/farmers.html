@@ -1,10 +1,14 @@
 {% extends "base.html" %}
 {% block title %}Farmers &amp; Land · Smart Agriculture System{% endblock %}
+{% block page_heading %}Farmers &amp; Land Parcels{% endblock %}
 
 {% block content %}
 <section class="grid-2">
-  <div class="card">
-    <h2>Register Farmer (Regex Validated)</h2>
+  <div class="card anim-card" style="--stagger: 0;">
+    <div class="card-header">
+      <h2>Register Farmer</h2>
+      <span class="pill">Regex Validated</span>
+    </div>
     <form method="post">
       <input type="hidden" name="action" value="add_farmer">
       <div class="form-grid">
@@ -45,8 +49,11 @@
     </form>
   </div>
 
-  <div class="card">
-    <h2>Add Land Parcel</h2>
+  <div class="card anim-card" style="--stagger: 1;">
+    <div class="card-header">
+      <h2>Add Land Parcel</h2>
+      <span class="pill pill-amber">Parcel Mapping</span>
+    </div>
     <form method="post">
       <input type="hidden" name="action" value="add_land">
       <div class="form-grid">
@@ -87,9 +94,14 @@
   </div>
 </section>
 
-<section class="card">
-  <h2>Registered Farmers ({{ farmers | length }})</h2>
-  <input class="search-bar" type="search" placeholder="Filter farmers..." data-table-filter="farmers-table">
+<section class="card anim-card" style="--stagger: 2;">
+  <div class="card-header">
+    <h2>Registered Farmers ({{ farmers | length }})</h2>
+    <span class="hint" data-filter-count="farmers-table"></span>
+  </div>
+  <div class="search-row">
+    <input class="search-bar" type="search" placeholder="Filter farmers by name, district, ID..." data-table-filter="farmers-table">
+  </div>
   <div class="table-wrap">
     <table id="farmers-table">
       <thead>
@@ -99,7 +111,7 @@
         {% for f in farmers %}
           <tr>
             <td><span class="pill">{{ f.farmer_id }}</span></td>
-            <td>{{ f.name }}</td>
+            <td><strong>{{ f.name }}</strong></td>
             <td>{{ f.phone }}</td>
             <td>{{ f.email }}</td>
             <td>{{ f.village }}</td>
@@ -112,10 +124,16 @@
   </div>
 </section>
 
-<section class="card">
-  <h2>Land Parcels ({{ lands | length }})</h2>
+<section class="card anim-card" style="--stagger: 3;">
+  <div class="card-header">
+    <h2>Land Parcels ({{ lands | length }})</h2>
+    <span class="hint" data-filter-count="lands-table"></span>
+  </div>
+  <div class="search-row">
+    <input class="search-bar" type="search" placeholder="Filter land parcels by soil, irrigation, location..." data-table-filter="lands-table">
+  </div>
   <div class="table-wrap">
-    <table>
+    <table id="lands-table">
       <thead>
         <tr><th>Land ID</th><th>Farmer ID</th><th>Area (ha)</th><th>Soil Type</th><th>Irrigation</th><th>Location</th></tr>
       </thead>
@@ -124,9 +142,9 @@
           <tr>
             <td><span class="pill">{{ l.land_id }}</span></td>
             <td>{{ l.farmer_id }}</td>
-            <td>{{ l.area_hectares }}</td>
+            <td><strong>{{ l.area_hectares }}</strong></td>
             <td>{{ l.soil_type }}</td>
-            <td>{{ l.irrigation_type }}</td>
+            <td><span class="pill pill-amber">{{ l.irrigation_type }}</span></td>
             <td>{{ l.location }}</td>
           </tr>
         {% endfor %}

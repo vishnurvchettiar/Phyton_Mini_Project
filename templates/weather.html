@@ -1,19 +1,26 @@
 {% extends "base.html" %}
 {% block title %}Weather &amp; Soil · Smart Agriculture System{% endblock %}
+{% block page_heading %}Weather &amp; Soil Telemetry{% endblock %}
 
 {% block content %}
 <section class="grid-2">
-  <div class="card">
-    <h2>Live Weather Feed <span class="pill">{{ weather_feed.source }}</span></h2>
+  <div class="card anim-card" style="--stagger: 0;">
+    <div class="card-header">
+      <h2>Live Weather Feed</h2>
+      <span class="pill">
+        <span class="beacon-dot" aria-hidden="true"></span>
+        {{ weather_feed.source }}
+      </span>
+    </div>
     <div class="table-wrap">
       <table>
         <thead><tr><th>District</th><th>Temp (°C)</th><th>Humidity (%)</th><th>Rain (mm)</th><th>Wind (km/h)</th></tr></thead>
         <tbody>
           {% for w in weather_feed.data %}
             <tr>
-              <td>{{ w.district }}, {{ w.state }}</td>
-              <td>{{ w.temperature_c }}</td>
-              <td>{{ w.humidity_pct }}</td>
+              <td><strong>{{ w.district }}</strong>, {{ w.state }}</td>
+              <td class="price-text">{{ w.temperature_c }} °C</td>
+              <td>{{ w.humidity_pct }}%</td>
               <td>{{ w.rainfall_mm }}</td>
               <td>{{ w.wind_kmh }}</td>
             </tr>
@@ -27,8 +34,11 @@
     </form>
   </div>
 
-  <div class="card">
-    <h2>Record Weather &amp; Soil Observation</h2>
+  <div class="card anim-card" style="--stagger: 1;">
+    <div class="card-header">
+      <h2>Record Weather &amp; Soil Observation</h2>
+      <span class="pill pill-amber">NPK &amp; pH Log</span>
+    </div>
     <form method="post">
       <input type="hidden" name="action" value="add_weather">
       <div class="form-grid">
@@ -88,24 +98,36 @@
   </div>
 </section>
 
-<section class="card">
-  <h2>District Soil Health &amp; Weather Log ({{ records | length }})</h2>
+<section class="card anim-card" style="--stagger: 2;">
+  <div class="card-header">
+    <h2>District Soil Health &amp; Weather Log ({{ records | length }})</h2>
+    <div class="filter-pills" data-pill-group="weather-log-table">
+      <button type="button" class="filter-pill is-active" data-pill-value="All">All</button>
+      <button type="button" class="filter-pill" data-pill-value="Kharif">Kharif</button>
+      <button type="button" class="filter-pill" data-pill-value="Rabi">Rabi</button>
+      <button type="button" class="filter-pill" data-pill-value="Zaid">Zaid</button>
+    </div>
+  </div>
+  <div class="search-row">
+    <input class="search-bar" type="search" placeholder="Filter by district, season, ID..." data-table-filter="weather-log-table">
+    <span class="hint" data-filter-count="weather-log-table"></span>
+  </div>
   <div class="table-wrap">
-    <table>
+    <table id="weather-log-table">
       <thead>
         <tr><th>ID</th><th>District</th><th>Season</th><th>Date</th><th>Rain (mm)</th><th>Temp (°C)</th><th>Humidity</th><th>pH</th><th>N-P-K (kg/ha)</th></tr>
       </thead>
       <tbody>
         {% for r in records %}
-          <tr>
+          <tr data-filter-value="{{ r.season }}">
             <td><span class="pill">{{ r.observation_id }}</span></td>
-            <td>{{ r.district }}</td>
+            <td><strong>{{ r.district }}</strong></td>
             <td>{{ r.season }}</td>
             <td>{{ r.date }}</td>
             <td>{{ r.rainfall_mm }}</td>
             <td>{{ r.temperature_c }}</td>
             <td>{{ r.humidity_pct }}%</td>
-            <td>{{ r.soil_ph }}</td>
+            <td><span class="pill pill-amber">{{ r.soil_ph }}</span></td>
             <td>{{ r.nitrogen_kg_ha }} / {{ r.phosphorus_kg_ha }} / {{ r.potassium_kg_ha }}</td>
           </tr>
         {% endfor %}
