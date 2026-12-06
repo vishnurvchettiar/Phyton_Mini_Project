@@ -7,6 +7,7 @@ def test_flask_routes_and_downloads():
     client = app.test_client()
     for route in (
         "/",
+        "/admin",
         "/farmers",
         "/crops",
         "/weather",
@@ -20,6 +21,16 @@ def test_flask_routes_and_downloads():
     api_resp = client.get("/api/summary")
     assert api_resp.status_code == 200
     assert api_resp.get_json()["counts"]["farmers"] >= 5
+
+    boot_resp = client.get("/api/bootstrap")
+    assert boot_resp.status_code == 200
+    boot_data = boot_resp.get_json()
+    assert len(boot_data["client_activity"]) >= 4
+    assert len(boot_data["farmers"]) >= 5
+
+    for asset in ("/static/react/app.js", "/static/react/app.css"):
+        asset_resp = client.get(asset)
+        assert asset_resp.status_code == 200
 
     for fmt in ("csv", "json", "txt", "bin", "pickle"):
         dl = client.get(f"/download/{fmt}")
