@@ -4,6 +4,7 @@ import io
 import os
 import zipfile
 from functools import wraps
+from types import SimpleNamespace
 
 from flask import (
     Flask,
@@ -38,6 +39,16 @@ from validators import ValidationError
 app = Flask(__name__)
 app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 app.secret_key = os.environ.get("SECRET_KEY", "smart-agri-group6-dev-key")
+app.config.update(
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=os.getenv("RENDER") == "true",
+)
+if os.getenv("RENDER") == "true":
+    if len(os.getenv("SECRET_KEY", "")) < 32:
+        raise RuntimeError("Set SECRET_KEY to a unique value of at least 32 characters in Render.")
+    if len(os.getenv("ADMIN_PASSWORD", "")) < 16:
+        raise RuntimeError("Set ADMIN_PASSWORD to a unique value of at least 16 characters in Render.")
 
 data_manager = AgriDataManager()
 if not config.STRUCT_MARKET_FILE.exists() or not config.PICKLE_DATA_FILE.exists():
@@ -101,6 +112,17 @@ def _require_admin_api(fn):
         return fn(*args, **kwargs)
 
     return wrapper
+
+
+def _client_owns_farmer(farmer_id: str) -> bool:
+    user = _current_user()
+    return bool(
+        user
+        and (
+            user.get("role") == "admin"
+            or (user.get("farmer_id") and user.get("farmer_id") == farmer_id.strip().upper())
+        )
+    )
 
 
 def _build_public_payload(initial_path: str = "/") -> dict:
@@ -201,6 +223,7 @@ def _build_bootstrap_payload(
     }
 
     if user.get("role") == "admin":
+        payload["dispatches"] = data_manager.dispatch_orders
         payload["client_activity"] = data_manager.client_activity
         payload["users"] = data_manager.list_user_summaries()
         payload["storage_status"] = [
@@ -221,6 +244,87 @@ def _build_bootstrap_payload(
                 "status": "Synced",
             },
         ]
+    else:
+        farmer_id = user.get("farmer_id", "")
+        own_farmers = [item for item in data_manager.farmers if item.farmer_id == farmer_id]
+        own_lands = [item for item in data_manager.lands if item.farmer_id == farmer_id]
+        own_cultivations = [
+            item for item in data_manager.cultivations if item.farmer_id == farmer_id
+        ]
+        own_districts = {item.district.casefold() for item in own_farmers}
+        own_weather = [
+            item
+            for item in data_manager.weather_soil
+            if item.district.casefold() in own_districts
+        ]
+        own_yield_summary = analyze_crop_yields(own_cultivations, data_manager.crops)
+        own_inventory = SimpleNamespace(
+            stock_by_crop={
+                code: max(0.0, sum(
+                    float(item.yield_kg)
+                    for item in own_cultivations
+                    if item.crop_code == code
+                ) - sum(
+                    float(order.get("quantity_kg", 0))
+                    for order in data_manager.dispatch_orders
+                    if order.get("owner_id") == user["user_id"]
+                    and order.get("status") in {"Pending", "Approved", "Dispatched"}
+                    and order.get("crop_code") == code
+                ))
+                for code in {item.crop_code for item in own_cultivations}
+            }
+        )
+        own_report_manager = SimpleNamespace(
+            cultivations=own_cultivations,
+            crops=data_manager.crops,
+            weather_soil=own_weather,
+            market_prices=data_manager.market_prices,
+            inventory=own_inventory,
+        )
+        payload["farmers"] = [item.to_dict() for item in own_farmers]
+        payload["lands"] = [item.to_dict() for item in own_lands]
+        payload["cultivations"] = [
+            {**item.to_dict(), "yield_per_hectare_kg": item.yield_per_hectare_kg}
+            for item in own_cultivations
+        ]
+        payload["weather_soil"] = [item.to_dict() for item in own_weather]
+        payload["kpis"] = own_yield_summary["kpis"]
+        payload["analytics"]["yield_data"] = own_yield_summary
+        payload["analytics"]["weather_data"] = analyze_weather_and_soil(own_weather)
+        payload["analytics"]["correlation"] = correlate_weather_with_yield(
+            own_cultivations, own_weather
+        )
+        payload["reports"]["crop_report"] = build_crop_wise_report(own_report_manager)
+        payload["reports"]["season_report"] = build_season_wise_report(own_report_manager)
+        if include_charts:
+            payload["reports"]["charts"] = generate_matplotlib_charts(own_report_manager)
+        payload["counts"].update(
+            farmers=len(own_farmers),
+            lands=len(own_lands),
+            cultivations=len(own_cultivations),
+            weather_soil=len(own_weather),
+            pending_dispatches=sum(
+                item.get("owner_id") == user["user_id"]
+                and item.get("status") in {"Pending", "Approved"}
+                for item in data_manager.dispatch_orders
+            ),
+        )
+        payload["dispatches"] = [
+            item
+            for item in data_manager.dispatch_orders
+            if item.get("owner_id") == user["user_id"]
+        ]
+        payload["inventory"]["stock_by_crop"] = own_inventory.stock_by_crop
+        payload["inventory"]["available_crop_codes"] = sorted(
+            code for code, quantity in own_inventory.stock_by_crop.items() if quantity > 0
+        )
+        own_order_ids = {item["order_id"] for item in payload["dispatches"]}
+        payload["inventory"]["dispatch_queue"] = [
+            item
+            for item in payload["inventory"]["dispatch_queue"]
+            if item.get("order_id") in own_order_ids
+        ]
+        payload["inventory"]["recent_stack"] = []
 
     return payload
 
@@ -282,7 +386,20 @@ def farmers_page():
         action = request.form.get("action", "add_farmer")
         try:
             if action == "add_farmer":
-                farmer = data_manager.add_farmer(request.form.to_dict())
+                form_data = request.form.to_dict()
+                current_user = _current_user()
+                if (
+                    current_user["role"] == "client"
+                    and current_user.get("farmer_id")
+                    and not _client_owns_farmer(form_data.get("farmer_id", ""))
+                ):
+                    flash("This account can only manage its linked farmer profile.", "error")
+                    return redirect(url_for("farmers_page"))
+                farmer = data_manager.add_farmer(form_data)
+                if current_user["role"] == "client" and not current_user.get("farmer_id"):
+                    session["user"] = data_manager.link_user_to_farmer(
+                        current_user["user_id"], farmer.farmer_id
+                    )
                 data_manager.log_activity(
                     f"{farmer.name} ({farmer.farmer_id})",
                     f"Registered farmer profile from {farmer.district}, {farmer.state}",
@@ -294,6 +411,9 @@ def farmers_page():
                     "success",
                 )
             elif action == "add_land":
+                if not _client_owns_farmer(request.form.get("farmer_id", "")):
+                    flash("This account can only manage its linked farmer profile.", "error")
+                    return redirect(url_for("farmers_page"))
                 land = data_manager.add_land(request.form.to_dict())
                 data_manager.log_activity(
                     f"Farmer {land.farmer_id}",
@@ -328,6 +448,9 @@ def crops_page():
                 )
                 flash(f"Crop {crop.crop_code} ({crop.crop_name}) added.", "success")
             elif action == "add_cultivation":
+                if not _client_owns_farmer(request.form.get("farmer_id", "")):
+                    flash("This account can only manage its linked farmer profile.", "error")
+                    return redirect(url_for("crops_page"))
                 rec = data_manager.add_cultivation(request.form.to_dict())
                 data_manager.log_activity(
                     f"Farmer {rec.farmer_id}",
@@ -498,7 +621,14 @@ def api_summary():
             "kpis": analyze_crop_yields(data_manager.cultivations, data_manager.crops)[
                 "kpis"
             ],
-            "inventory": data_manager.inventory.snapshot(),
+            "inventory": {
+                "available_crop_count": len(data_manager.inventory.available_crop_codes),
+                "active_market_count": len(data_manager.inventory.active_markets),
+                "pending_dispatch_count": sum(
+                    item.get("status") in {"Pending", "Approved"}
+                    for item in data_manager.dispatch_orders
+                ),
+            },
             "counts": {
                 "farmers": len(data_manager.farmers),
                 "lands": len(data_manager.lands),
@@ -532,6 +662,7 @@ def api_auth_login():
             401,
         )
 
+    session.clear()
     session["user"] = user
     if user["role"] == "client":
         data_manager.log_activity(
@@ -572,6 +703,7 @@ def api_auth_register():
     except ValidationError as exc:
         return jsonify({"ok": False, "error": str(exc)}), 400
 
+    session.clear()
     session["user"] = user
     data_manager.log_activity(
         f"{user['name']} ({user['user_id']})",
@@ -625,8 +757,18 @@ def api_bootstrap():
 @_require_login_api
 def api_add_farmer():
     payload = request.get_json(silent=True) or {}
+    user = _current_user()
+    farmer_id = str(payload.get("farmer_id", "")).strip().upper()
+    if (
+        user["role"] == "client"
+        and user.get("farmer_id")
+        and not _client_owns_farmer(farmer_id)
+    ):
+        return jsonify({"ok": False, "error": "This account can only manage its linked farmer profile."}), 403
     try:
         farmer = data_manager.add_farmer(payload)
+        if user["role"] == "client" and not user.get("farmer_id"):
+            session["user"] = data_manager.link_user_to_farmer(user["user_id"], farmer.farmer_id)
         data_manager.log_activity(
             f"{farmer.name} ({farmer.farmer_id})",
             f"Registered farmer profile from {farmer.district}, {farmer.state}",
@@ -648,6 +790,8 @@ def api_add_farmer():
 @_require_login_api
 def api_add_land():
     payload = request.get_json(silent=True) or {}
+    if not _client_owns_farmer(str(payload.get("farmer_id", ""))):
+        return jsonify({"ok": False, "error": "This account can only manage its linked farmer profile."}), 403
     try:
         land = data_manager.add_land(payload)
         data_manager.log_activity(
@@ -694,6 +838,8 @@ def api_add_crop():
 @_require_login_api
 def api_add_cultivation():
     payload = request.get_json(silent=True) or {}
+    if not _client_owns_farmer(str(payload.get("farmer_id", ""))):
+        return jsonify({"ok": False, "error": "This account can only manage its linked farmer profile."}), 403
     try:
         rec = data_manager.add_cultivation(payload)
         data_manager.log_activity(
@@ -811,19 +957,20 @@ def api_scrape_market_prices():
 def api_enqueue_dispatch():
     payload = request.get_json(silent=True) or {}
     try:
-        order = data_manager.inventory.enqueue_dispatch(
+        owner = _current_user()
+        order = data_manager.enqueue_dispatch(
             order_id=str(payload.get("order_id", "")),
             crop_code=str(payload.get("crop_code", "")),
             market_name=str(payload.get("market_name", "")),
             quantity_kg=float(payload.get("quantity_kg", 0)),
+            owner=owner,
         )
-        user = _current_user()
-        actor = str(payload.get("actor", "")).strip() or user["name"]
         data_manager.log_activity(
-            actor,
+            owner["name"],
             f"Booked dispatch {order.order_id}: {order.quantity_kg} kg {order.crop_code} -> {order.market_name}",
             category="Booking",
             status="Pending",
+            metadata={"order_id": order.order_id, "owner_id": owner["user_id"]},
         )
         return jsonify(
             {
@@ -840,7 +987,7 @@ def api_enqueue_dispatch():
 @_require_admin_api
 def api_process_dispatch():
     try:
-        processed = data_manager.inventory.process_next_dispatch()
+        processed = data_manager.process_next_dispatch()
         if not processed:
             return jsonify(
                 {
@@ -863,7 +1010,7 @@ def api_process_dispatch():
             }
         )
     except ValueError as exc:
-        return jsonify({"ok": False, "error": str(exc)}), 400
+        return jsonify({"ok": False, "error": str(exc)}), 409
 
 
 @app.route("/api/inventory/undo", methods=["POST"])

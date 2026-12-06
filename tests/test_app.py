@@ -25,6 +25,9 @@ def test_public_vs_authenticated_dashboards():
         assert "/login" in resp.headers["Location"]
 
     assert anon.post("/api/admin/sync").status_code == 401
+    assert anon.post("/api/inventory/process-dispatch").status_code == 401
+    assert anon.post("/api/inventory/undo").status_code == 401
+    assert anon.post("/api/admin/activity/ACT-1001/approve").status_code == 401
 
     # 2. Client login gets Client Dashboard and is blocked from Admin
     client = app_module.app.test_client()
@@ -51,9 +54,13 @@ def test_public_vs_authenticated_dashboards():
 
     assert client.get("/admin").status_code == 403
     assert client.post("/api/admin/sync").status_code == 403
+    assert client.post("/api/inventory/process-dispatch").status_code == 403
+    assert client.post("/api/inventory/undo").status_code == 403
+    assert client.post("/api/admin/activity/ACT-1001/approve").status_code == 403
     client_boot = client.get("/api/bootstrap").get_json()
     assert "users" not in client_boot
     assert "client_activity" not in client_boot
+    assert "admin123" not in client.get("/login").get_data(as_text=True)
 
     for fmt in ("csv", "json", "txt", "bin", "pickle"):
         assert client.get(f"/download/{fmt}").status_code == 200
@@ -96,6 +103,9 @@ def test_end_to_end_client_and_admin_mutations(tmp_path, monkeypatch):
     monkeypatch.setattr(
         config, "CLIENT_ACTIVITY_FILE", data_tmp / "client_activity.json"
     )
+    monkeypatch.setattr(
+        config, "DISPATCH_ORDERS_FILE", data_tmp / "dispatch_orders.json"
+    )
     monkeypatch.setattr(config, "USERS_FILE", data_tmp / "users.json")
 
     original_dm = app_module.data_manager
@@ -108,7 +118,6 @@ def test_end_to_end_client_and_admin_mutations(tmp_path, monkeypatch):
                 "name": "Test Farmer",
                 "email": "test.farmer@agri.in",
                 "password": "password123",
-                "farmer_id": "FRM-1001",
             },
         )
         assert reg.status_code == 200
@@ -129,6 +138,24 @@ def test_end_to_end_client_and_admin_mutations(tmp_path, monkeypatch):
             ).status_code
             == 200
         )
+
+        assert (
+            client.post(
+                "/api/lands",
+                json={
+                    "land_id": "LND-2199",
+                    "farmer_id": "FRM-1001",
+                    "area_hectares": "1.4",
+                    "soil_type": "Black Cotton",
+                    "irrigation_type": "Drip",
+                    "location": "Niphad East",
+                },
+            ).status_code
+            == 403
+        )
+        private_boot = client.get("/api/bootstrap").get_json()
+        assert [farmer["farmer_id"] for farmer in private_boot["farmers"]] == ["FRM-1099"]
+        assert all(record["farmer_id"] == "FRM-1099" for record in private_boot["cultivations"])
 
         assert (
             client.post(
@@ -187,10 +214,32 @@ def test_end_to_end_client_and_admin_mutations(tmp_path, monkeypatch):
                     "crop_code": "GRNT-109",
                     "market_name": "Latur APMC",
                     "quantity_kg": "500",
+                    "actor": "Forged Admin Identity",
                 },
             ).status_code
             == 200
         )
+
+        pending_activity = next(
+            item
+            for item in app_module.data_manager.client_activity
+            if item.get("metadata", {}).get("order_id") == "DSP-901"
+        )
+        assert pending_activity["actor"] == "Test Farmer"
+        assert app_module.data_manager.dispatch_orders[-1]["owner_id"] == private_boot["user"]["user_id"]
+        reloaded_pending = AgriDataManager()
+        assert [order.order_id for order in reloaded_pending.inventory.dispatch_queue] == ["DSP-901"]
+        overbooked = client.post(
+            "/api/inventory/dispatch",
+            json={
+                "order_id": "DSP-902",
+                "crop_code": "GRNT-109",
+                "market_name": "Latur APMC",
+                "quantity_kg": 4500,
+            },
+        )
+        assert overbooked.status_code == 400
+        assert len(app_module.data_manager.dispatch_orders) == 1
 
         # Client cannot process dispatch or undo stack
         assert client.post("/api/inventory/process-dispatch").status_code == 403
@@ -212,8 +261,13 @@ def test_end_to_end_client_and_admin_mutations(tmp_path, monkeypatch):
         ]
         assert pending
         act_id = pending[0]["activity_id"]
+        assert admin.post("/api/inventory/process-dispatch").status_code == 409
         assert admin.post(f"/api/admin/activity/{act_id}/approve").status_code == 200
         assert admin.post("/api/inventory/process-dispatch").status_code == 200
+        reloaded_shipped = AgriDataManager()
+        shipped = next(item for item in reloaded_shipped.dispatch_orders if item["order_id"] == "DSP-901")
+        assert shipped["status"] == "Dispatched"
+        assert not reloaded_shipped.inventory.dispatch_queue
         assert admin.post("/api/inventory/undo").status_code == 200
     finally:
         app_module.data_manager = original_dm

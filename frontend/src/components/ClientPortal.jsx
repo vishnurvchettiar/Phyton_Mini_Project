@@ -61,7 +61,6 @@ export default function ClientPortal({
     crop_code: data.inventory?.available_crop_codes?.[0] || "RIC-101",
     market_name: "Lasalgaon APMC",
     quantity_kg: "250",
-    actor: "Client Farmer",
   });
   const [weatherForm, setWeatherForm] = useState({
     observation_id: "",
@@ -149,7 +148,7 @@ export default function ClientPortal({
   ];
 
   return (
-    <div>
+    <div className={route === "/dashboard" ? "client-portal-home" : ""}>
       {/* Brandemic-Inspired Top Navigation (Client Workspace Only) */}
       <header className="kk-header">
         <div className="kk-header-inner">
@@ -217,74 +216,38 @@ export default function ClientPortal({
       <main className="kk-main">
         {/* CLIENT DASHBOARD OVERVIEW */}
         {route === "/dashboard" && (
-          <div className="anim-rise">
-            <section className="kk-hero">
-              <div className="kk-eyebrow">
-                <span className="beacon-dot" />
-                <span>
-                  {data.counts?.farmers} Farmers · {data.counts?.active_markets} Mandis ·{" "}
-                  {data.weather_feed?.source || "open-meteo"}
-                </span>
+          <div className="anim-rise overview-page">
+            <section className="overview-hero">
+              <div className="overview-hero-copy">
+                <div className="overview-eyebrow"><span className="beacon-dot" /> FIELD BRIEFING <span className="overview-eyebrow-divider">/</span> LIVE OPERATIONS</div>
+                <h1>Good decisions<br />start <em>in the field.</em></h1>
+                <p>Harvest performance, local weather and the strongest mandi rates, together in one clear view.</p>
+                <div className="overview-hero-actions">
+                  <button type="button" className="btn-shine btn-forest" onClick={() => navigate("/market-prices")}>Explore mandi rates <span aria-hidden="true">↗</span></button>
+                  <button type="button" className="overview-text-link" onClick={() => navigate("/crops")}>Manage crop stock <span aria-hidden="true">→</span></button>
+                </div>
+                <div className="overview-live-note"><span className="beacon-dot" /> Data synced · {data.weather_feed?.source || "Live weather"}</div>
               </div>
-              <h1 className="kk-hero-title">
-                A smart
-                <button
-                  type="button"
-                  className="inline-pill"
-                  onClick={() => navigate("/crops")}
-                >
-                  🌾 {Number(data.kpis?.total_production_kg || 0).toLocaleString()} kg
-                </button>
-                platform
-                <br />
-                shaping
-                <button
-                  type="button"
-                  className="inline-pill is-violet"
-                  onClick={() => navigate("/market-prices")}
-                >
-                  ▶ ₹{selectedCalcRec?.best_price_per_quintal || 4950}/qtl
-                </button>
-                fairer harvests
-                <br />
-                for every farmer.
-              </h1>
-              <p className="kk-hero-sub">
-                Track crop yields with NumPy &amp; Pandas, check live Open-Meteo weather &amp; soil
-                NPK health, compare APMC mandi rates, and book FIFO dispatches synced across CSV,
-                JSON, Text, Pickle, and Binary Struct.
-              </p>
-              <div
-                style={{
-                  marginTop: "1.5rem",
-                  display: "flex",
-                  justifyContent: "center",
-                  gap: "0.75rem",
-                  flexWrap: "wrap",
-                }}
-              >
-                <button
-                  type="button"
-                  className="btn-shine btn-violet"
-                  onClick={() => navigate("/market-prices")}
-                >
-                  Explore Live Mandis
-                </button>
-                <button
-                  type="button"
-                  className="btn-shine btn-ghost"
-                  onClick={() => navigate("/farmers")}
-                >
-                  Register Farmer / Land
-                </button>
-                <button
-                  type="button"
-                  className="btn-shine btn-emerald"
-                  onClick={() => navigate("/admin")}
-                >
-                  Open Admin Dashboard
-                </button>
-              </div>
+              <aside className="field-weather-card" aria-label="Current field weather">
+                <div className="field-weather-top"><span>FIELD CONDITIONS</span><span className="weather-sun" aria-hidden="true">☀</span></div>
+                <div className="field-weather-place">{data.weather_feed?.data?.[0]?.district || "Local fields"}<span>{data.weather_feed?.data?.[0]?.state || "India"}</span></div>
+                <div className="field-weather-temp">{data.weather_feed?.data?.[0]?.temperature_c ?? "—"}<span>°C</span></div>
+                <div className="field-weather-desc">Today’s growing conditions</div>
+                <div className="field-weather-details">
+                  <div><span>Humidity</span><strong>{data.weather_feed?.data?.[0]?.humidity_pct ?? "—"}%</strong></div>
+                  <div><span>Rainfall</span><strong>{data.weather_feed?.data?.[0]?.rainfall_mm ?? "—"} mm</strong></div>
+                </div>
+                <button type="button" className="field-weather-link" onClick={() => { setFolderTab(2); document.querySelector(".folder-section")?.scrollIntoView({ behavior: "smooth", block: "start" }); }}>View field outlook <span aria-hidden="true">↗</span></button>
+                <div className="weather-orbit weather-orbit-one" aria-hidden="true" /><div className="weather-orbit weather-orbit-two" aria-hidden="true" />
+              </aside>
+              <div className="overview-hero-mark" aria-hidden="true"><span>✳</span></div>
+            </section>
+
+            <section className="overview-metrics" aria-label="Agriculture overview metrics">
+              <div className="overview-metric"><span className="metric-index">01</span><div><span className="metric-label">My farm</span><strong>{data.farmers?.length ?? 0}</strong><small>{data.lands?.length ?? 0} mapped land parcels</small></div><span className="metric-symbol" aria-hidden="true">♧</span></div>
+              <div className="overview-metric"><span className="metric-index">02</span><div><span className="metric-label">My harvest</span><strong>{Number(data.kpis?.total_production_kg || 0).toLocaleString()} <small>kg</small></strong><small>{data.kpis?.total_records ?? 0} verified harvests</small></div><span className="metric-symbol" aria-hidden="true">↗</span></div>
+              <div className="overview-metric"><span className="metric-index">03</span><div><span className="metric-label">Average yield</span><strong>{data.kpis?.mean_yield_per_ha ?? 0} <small>kg/ha</small></strong><small>Leading crop · {data.kpis?.top_crop || "—"}</small></div><span className="metric-symbol" aria-hidden="true">⌁</span></div>
+              <div className="overview-metric"><span className="metric-index">04</span><div><span className="metric-label">Dispatch requests</span><strong>{data.counts?.pending_dispatches ?? 0}</strong><small>Awaiting warehouse review</small></div><span className="metric-symbol" aria-hidden="true">◎</span></div>
             </section>
 
             {/* Two-Row Edge-Faded Mandi Marquee */}
@@ -466,11 +429,8 @@ export default function ClientPortal({
                       </div>
                     </div>
 
-                    <div className="paper-card">
-                      <h3 style={{ margin: "0 0 0.35rem" }}>Book Client Dispatch (FIFO Queue)</h3>
-                      <p style={{ margin: "0 0 0.85rem", fontSize: "0.82rem", color: "var(--ink-dark-muted)" }}>
-                        Bookings appear immediately in the Admin Dashboard for approval &amp; dispatch.
-                      </p>
+                    <div className="paper-card dispatch-request-card">
+                      <div className="dispatch-card-heading"><span className="dispatch-card-icon" aria-hidden="true">↗</span><div><h3 style={{ margin: "0 0 0.2rem" }}>Request a crop dispatch</h3><p style={{ margin: 0, fontSize: "0.8rem", color: "var(--ink-dark-muted)" }}>Your request is reviewed by the warehouse team before it ships.</p></div></div>
                       <form
                         onSubmit={(e) => {
                           e.preventDefault();
@@ -485,6 +445,7 @@ export default function ClientPortal({
                             <label>Order ID</label>
                             <input
                               required
+                              maxLength={20}
                               placeholder="DSP-105"
                               value={dispatchForm.order_id}
                               onChange={(e) =>
@@ -493,23 +454,15 @@ export default function ClientPortal({
                             />
                           </div>
                           <div className="field">
-                            <label>Farmer / Client</label>
-                            <input
-                              required
-                              value={dispatchForm.actor}
-                              onChange={(e) =>
-                                setDispatchForm({ ...dispatchForm, actor: e.target.value })
-                              }
-                            />
-                          </div>
-                          <div className="field">
                             <label>Crop</label>
                             <select
+                              disabled={!data.inventory?.available_crop_codes?.length}
                               value={dispatchForm.crop_code}
                               onChange={(e) =>
                                 setDispatchForm({ ...dispatchForm, crop_code: e.target.value })
                               }
                             >
+                              {!data.inventory?.available_crop_codes?.length && <option value="">No unreserved harvest lots</option>}
                               {(data.inventory?.available_crop_codes || []).map((code) => (
                                 <option key={code} value={code}>
                                   {code} ({data.inventory?.stock_by_crop?.[code] || 0} kg)
@@ -521,6 +474,7 @@ export default function ClientPortal({
                             <label>Target Market</label>
                             <input
                               required
+                              maxLength={80}
                               value={dispatchForm.market_name}
                               onChange={(e) =>
                                 setDispatchForm({ ...dispatchForm, market_name: e.target.value })
@@ -532,6 +486,8 @@ export default function ClientPortal({
                             <input
                               type="number"
                               min="1"
+                              max={data.inventory?.stock_by_crop?.[dispatchForm.crop_code] || undefined}
+                              step="0.01"
                               required
                               value={dispatchForm.quantity_kg}
                               onChange={(e) =>
@@ -541,14 +497,21 @@ export default function ClientPortal({
                           </div>
                         </div>
                         <div style={{ marginTop: "0.9rem", display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
-                          <button type="submit" disabled={busy} className="btn-shine btn-dark">
-                            Submit Dispatch Booking
+                          <button type="submit" disabled={busy || !data.inventory?.available_crop_codes?.length} className="btn-shine btn-dark">
+                            {busy ? "Sending request…" : "Send dispatch request"}
                           </button>
-                          <span className="tag tag-amber">
-                            {data.inventory?.dispatch_queue?.length || 0} pending in queue
-                          </span>
+                          <span className="tag tag-amber">Approval required before shipment</span>
                         </div>
                       </form>
+                      <div className="client-dispatch-list" aria-live="polite">
+                        <div className="client-dispatch-list-title">Your recent requests</div>
+                        {(data.dispatches || []).length ? (data.dispatches || []).slice(0, 4).map((order) => (
+                          <div key={order.order_id} className="client-dispatch-row">
+                            <div><strong>{order.order_id}</strong><span>{order.crop_code} · {order.market_name} · {Number(order.quantity_kg).toLocaleString()} kg</span></div>
+                            <span className={`dispatch-status dispatch-status-${String(order.status).toLowerCase()}`}>{order.status}</span>
+                          </div>
+                        )) : <p className="client-dispatch-empty">No requests yet. Book a dispatch to see its progress here.</p>}
+                      </div>
                     </div>
                   </div>
                 )}
@@ -623,54 +586,6 @@ export default function ClientPortal({
                     </div>
                   </div>
                 )}
-              </div>
-            </section>
-
-            {/* Quick KPI Strip */}
-            <section className="kpi-grid">
-              <div className="dark-card">
-                <div style={{ fontSize: "0.74rem", color: "var(--ink-muted)", textTransform: "uppercase", fontWeight: 700 }}>
-                  Registered Farmers
-                </div>
-                <div style={{ fontSize: "1.8rem", fontWeight: 800, marginTop: "0.25rem" }}>
-                  {data.counts?.farmers}
-                </div>
-                <div style={{ fontSize: "0.78rem", color: "var(--emerald)" }}>
-                  {data.counts?.lands} land parcels mapped
-                </div>
-              </div>
-              <div className="dark-card">
-                <div style={{ fontSize: "0.74rem", color: "var(--ink-muted)", textTransform: "uppercase", fontWeight: 700 }}>
-                  Mean Yield (NumPy)
-                </div>
-                <div style={{ fontSize: "1.8rem", fontWeight: 800, color: "var(--emerald)", marginTop: "0.25rem" }}>
-                  {data.kpis?.mean_yield_per_ha} kg/ha
-                </div>
-                <div style={{ fontSize: "0.78rem", color: "var(--ink-muted)" }}>
-                  Top crop: {data.kpis?.top_crop}
-                </div>
-              </div>
-              <div className="dark-card">
-                <div style={{ fontSize: "0.74rem", color: "var(--ink-muted)", textTransform: "uppercase", fontWeight: 700 }}>
-                  Total Area Cultivated
-                </div>
-                <div style={{ fontSize: "1.8rem", fontWeight: 800, marginTop: "0.25rem" }}>
-                  {data.kpis?.total_area_ha} ha
-                </div>
-                <div style={{ fontSize: "0.78rem", color: "var(--ink-muted)" }}>
-                  {data.kpis?.total_records} verified harvests
-                </div>
-              </div>
-              <div className="dark-card">
-                <div style={{ fontSize: "0.74rem", color: "var(--ink-muted)", textTransform: "uppercase", fontWeight: 700 }}>
-                  4-Format Persistence
-                </div>
-                <div style={{ fontSize: "1.8rem", fontWeight: 800, color: "var(--amber)", marginTop: "0.25rem" }}>
-                  Synced
-                </div>
-                <div style={{ fontSize: "0.78rem", color: "var(--ink-muted)" }}>
-                  CSV · JSON · TXT · Binary
-                </div>
               </div>
             </section>
 

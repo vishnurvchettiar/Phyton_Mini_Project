@@ -3,6 +3,8 @@
 from collections import deque
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
+import math
+import re
 
 
 @dataclass
@@ -106,8 +108,12 @@ class CropInventoryManager:
         """Enqueue a crop dispatch order into the FIFO queue after stock validation."""
         code = crop_code.strip().upper()
         available = self.stock_by_crop.get(code, 0.0)
-        if quantity_kg <= 0:
+        if not math.isfinite(quantity_kg) or quantity_kg <= 0:
             raise ValueError("Dispatch quantity must be positive.")
+        if not re.fullmatch(r"DSP-\d{3,8}", order_id.strip().upper()):
+            raise ValueError("Dispatch order ID must match DSP-XXX.")
+        if not market_name.strip() or len(market_name.strip()) > 80:
+            raise ValueError("Target market must contain 1 to 80 characters.")
         if quantity_kg > available:
             raise ValueError(
                 f"Insufficient stock for {code}: available {available} kg, requested {quantity_kg} kg."

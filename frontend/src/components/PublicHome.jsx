@@ -109,8 +109,8 @@ export default function PublicHome({
       a: "Click Sign In or Create Account to enter the Client Dashboard, where you can register land parcels, log seasonal harvests, track stock, and book APMC mandi dispatches.",
     },
     {
-      q: "How is the Admin Console separated from the Client Website?",
-      a: "Client and Admin workspaces are strictly separated by role-based authentication. Public visitors only see the showcase website until signing in, and only Admin accounts can open /admin.",
+      q: "How are farm records kept private?",
+      a: "Farm workspaces are protected by account permissions. Each client sees their own farm, harvest, field observations, and dispatch requests; operational review tools require a separately authorized account.",
     },
     {
       q: "How does KisanKinetic verify mandi rates and weather data?",
@@ -752,7 +752,7 @@ export default function PublicHome({
             Think deeper. Harvest smarter.
           </h2>
           <p style={{ color: "#a7f3d0", maxWidth: 540, margin: "0.7rem auto 1.4rem", fontSize: "0.94rem" }}>
-            Sign in to enter your dedicated Client Workspace or Admin Console with full live telemetry.
+            Sign in to enter your private farm workspace with live weather, mandi rates, and dispatch tracking.
           </p>
           <div style={{ display: "flex", justifyContent: "center", gap: "0.75rem", flexWrap: "wrap" }}>
             <button

@@ -49,17 +49,6 @@ export default function LoginPage({
     }
   }
 
-  function fillDemo(role) {
-    setMode("login");
-    if (role === "admin") {
-      setIdentifier("admin@kisankinetic.in");
-      setPassword("admin123");
-    } else {
-      setIdentifier("arjun.deshmukh@agri.in");
-      setPassword("farmer123");
-    }
-  }
-
   return (
     <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}>
       <header className="kk-header">
@@ -93,53 +82,17 @@ export default function LoginPage({
           alignItems: "center",
         }}
       >
-        {/* Left Brandemic Dark Story + Demo Role Selector */}
+        {/* Separate, account-controlled workspaces */}
         <div className="dark-card" style={{ padding: "2rem" }}>
           <span className="tag tag-emerald">Role-Based Access</span>
-          <h1 style={{ fontSize: "clamp(1.7rem, 3.2vw, 2.4rem)", margin: "0.85rem 0 0.5rem" }}>
-            One login. Separate Client &amp; Admin Dashboards.
-          </h1>
+          <h1 style={{ fontSize: "clamp(1.7rem, 3.2vw, 2.4rem)", margin: "0.85rem 0 0.5rem" }}>Your farm, in focus.</h1>
           <p style={{ color: "var(--ink-muted)", fontSize: "0.92rem", lineHeight: 1.65 }}>
-            Client accounts open your personal farming &amp; mandi workspace. Admin accounts unlock
-            full system oversight, client activity monitoring, booking approvals, and storage audits.
+            Sign in to manage your farm, track harvests, compare mandi rates, and follow dispatch requests from booking through shipment.
           </p>
-
-          <div
-            style={{
-              marginTop: "1.5rem",
-              padding: "1rem",
-              borderRadius: "16px",
-              background: "rgba(255,255,255,0.03)",
-              border: "1px solid var(--border-dark)",
-            }}
-          >
-            <div style={{ fontSize: "0.75rem", fontWeight: 800, color: "var(--amber)", textTransform: "uppercase", marginBottom: "0.6rem" }}>
-              Quick Demo Accounts (Click to Fill)
-            </div>
-            <div style={{ display: "grid", gap: "0.55rem" }}>
-              <button
-                type="button"
-                className="btn-shine btn-ghost"
-                style={{ justifyContent: "space-between", borderRadius: "12px", width: "100%" }}
-                onClick={() => fillDemo("client")}
-              >
-                <span>Client (Farmer · FRM-1001)</span>
-                <span style={{ color: "var(--emerald)", fontSize: "0.78rem" }}>
-                  arjun.deshmukh@agri.in / farmer123
-                </span>
-              </button>
-              <button
-                type="button"
-                className="btn-shine btn-ghost"
-                style={{ justifyContent: "space-between", borderRadius: "12px", width: "100%" }}
-                onClick={() => fillDemo("admin")}
-              >
-                <span>Admin (Full System Console)</span>
-                <span style={{ color: "#c4b5fd", fontSize: "0.78rem" }}>
-                  admin@kisankinetic.in / admin123
-                </span>
-              </button>
-            </div>
+          <div className="login-assurances">
+            <div><span>01</span><div><strong>Private by account</strong><small>Your farm records stay in your workspace.</small></div></div>
+            <div><span>02</span><div><strong>Clear dispatch status</strong><small>See when a request is awaiting review or shipped.</small></div></div>
+            <div><span>03</span><div><strong>Market-ready insights</strong><small>Plan around local conditions and mandi rates.</small></div></div>
           </div>
         </div>
 
@@ -178,7 +131,7 @@ export default function LoginPage({
             <form onSubmit={handleLogin} className="anim-rise">
               <h2 style={{ margin: "0 0 0.35rem" }}>Sign in to KisanKinetic</h2>
               <p style={{ margin: "0 0 1.2rem", fontSize: "0.84rem", color: "var(--ink-dark-muted)" }}>
-                You will be routed automatically to your Client Dashboard or Admin Console.
+                Sign in with the account provided by your organization.
               </p>
               <div className="field" style={{ marginBottom: "0.9rem" }}>
                 <label>Email or Username</label>

@@ -1,6 +1,7 @@
 """Unified DataManager coordinating domain models, validation, inventory, and 4-format storage."""
 
 import json
+import os
 import threading
 from datetime import UTC, datetime
 
@@ -11,6 +12,7 @@ from models import (
     Crop,
     CropInventoryManager,
     CultivationRecord,
+    DispatchOrder,
     Farmer,
     LandParcel,
     MarketPriceRecord,
@@ -47,6 +49,7 @@ class AgriDataManager:
         self.weather_soil: list[WeatherSoilRecord] = []
         self.market_prices: list[MarketPriceRecord] = []
         self.client_activity: list[dict] = []
+        self.dispatch_orders: list[dict] = []
         self.users: list[dict] = []
         self.inventory = CropInventoryManager()
         self._lock = threading.RLock()
@@ -79,15 +82,54 @@ class AgriDataManager:
         ]
         self.inventory.load_from_records(self.cultivations, self.market_prices)
         self._load_client_activity()
+        self._load_dispatch_orders()
         self._load_users()
 
     def _load_users(self) -> None:
-        """Load persisted user accounts or create default admin & client demo accounts."""
+        """Load persisted accounts or seed local demo users with deploy-configured admin credentials."""
         if config.USERS_FILE.exists():
             try:
                 loaded = json.loads(config.USERS_FILE.read_text(encoding="utf-8"))
                 if isinstance(loaded, list) and loaded:
-                    self.users = loaded
+                    if os.getenv("RENDER") == "true":
+                        admin_password = os.environ["ADMIN_PASSWORD"]
+                        production_users = []
+                        changed = False
+                        for user in loaded:
+                            password_hash = user.get("password_hash", "")
+                            if (
+                                user.get("role") == "admin"
+                                and check_password_hash(password_hash, "admin123")
+                            ):
+                                user["password_hash"] = generate_password_hash(admin_password)
+                                changed = True
+                            elif (
+                                user.get("role") == "client"
+                                and check_password_hash(password_hash, "farmer123")
+                            ):
+                                changed = True
+                                continue
+                            production_users.append(user)
+                        self.users = production_users
+                        if not any(user.get("role") == "admin" for user in self.users):
+                            self.users.append(
+                                {
+                                    "user_id": "USR-0001",
+                                    "name": "System Administrator",
+                                    "email": "admin@kisankinetic.in",
+                                    "username": "admin",
+                                    "role": "admin",
+                                    "farmer_id": "",
+                                    "password_hash": generate_password_hash(admin_password),
+                                    "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
+                                    "last_login": None,
+                                }
+                            )
+                            changed = True
+                        if changed:
+                            self._save_users()
+                    else:
+                        self.users = loaded
                     return
             except (OSError, json.JSONDecodeError):
                 pass
@@ -100,10 +142,15 @@ class AgriDataManager:
                 "username": "admin",
                 "role": "admin",
                 "farmer_id": "",
-                "password_hash": generate_password_hash("admin123"),
+                "password_hash": generate_password_hash(
+                    os.environ.get("ADMIN_PASSWORD", "admin123")
+                ),
                 "created_at": "2026-03-28T06:00:00+00:00",
                 "last_login": None,
             },
+        ]
+        if os.getenv("RENDER") != "true":
+            self.users.extend([
             {
                 "user_id": "USR-1001",
                 "name": "Arjun Deshmukh",
@@ -126,7 +173,7 @@ class AgriDataManager:
                 "created_at": "2026-03-28T06:10:00+00:00",
                 "last_login": None,
             },
-        ]
+            ])
         self._save_users()
 
     def _save_users(self) -> None:
@@ -184,6 +231,12 @@ class AgriDataManager:
         with self._lock:
             if any(u["email"].lower() == clean_email for u in self.users):
                 raise ValidationError(["An account with this email already exists."])
+            clean_farmer_id = farmer_id.strip().upper()
+            if clean_farmer_id:
+                if not any(item.farmer_id == clean_farmer_id for item in self.farmers):
+                    raise ValidationError(["Farmer ID must match an existing farmer profile."])
+                if any(user.get("farmer_id") == clean_farmer_id for user in self.users):
+                    raise ValidationError(["This farmer profile is already linked to a portal account."])
             max_num = max(
                 (
                     int(u["user_id"].split("-")[1])
@@ -199,7 +252,7 @@ class AgriDataManager:
                 "email": clean_email,
                 "username": username,
                 "role": "client",
-                "farmer_id": farmer_id.strip().upper(),
+                "farmer_id": clean_farmer_id,
                 "password_hash": generate_password_hash(password),
                 "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
                 "last_login": datetime.now(UTC).isoformat(timespec="seconds"),
@@ -264,12 +317,181 @@ class AgriDataManager:
             encoding="utf-8",
         )
 
+    def _load_dispatch_orders(self) -> None:
+        """Restore the dispatch ledger and reserve or deduct stock after a restart."""
+        try:
+            loaded = json.loads(config.DISPATCH_ORDERS_FILE.read_text(encoding="utf-8"))
+            if not isinstance(loaded, list):
+                loaded = []
+        except (OSError, json.JSONDecodeError):
+            loaded = []
+
+        self.dispatch_orders = loaded
+        reserved: dict[str, float] = {}
+        for record in self.dispatch_orders:
+            if record.get("status") == "Dispatched":
+                code = str(record.get("crop_code", "")).upper()
+                quantity = float(record.get("quantity_kg", 0))
+                remaining = max(0.0, self.inventory.stock_by_crop.get(code, 0) - quantity)
+                self.inventory.stock_by_crop[code] = round(remaining, 2)
+                if remaining == 0:
+                    self.inventory.available_crop_codes.discard(code)
+                else:
+                    self.inventory.available_crop_codes.add(code)
+                self.inventory.transaction_stack.append(
+                    {
+                        "action": "DISPATCH",
+                        "crop_code": code,
+                        "quantity_kg": quantity,
+                        "note": f"Restored dispatch {record.get('order_id', '')}",
+                        "timestamp": record.get("dispatched_at", record.get("created_at", "")),
+                    }
+                )
+            elif record.get("status") in {"Pending", "Approved"}:
+                order = DispatchOrder(
+                    order_id=record["order_id"],
+                    crop_code=record["crop_code"],
+                    market_name=record["market_name"],
+                    quantity_kg=float(record["quantity_kg"]),
+                    created_at=record["created_at"],
+                )
+                self.inventory.dispatch_queue.append(order)
+                reserved[order.crop_code] = reserved.get(order.crop_code, 0.0) + order.quantity_kg
+
+        for code, quantity in reserved.items():
+            if quantity > self.inventory.stock_by_crop.get(code, 0):
+                raise ValueError(f"Persisted dispatch reservations exceed available {code} stock.")
+
+    def _save_dispatch_orders(self) -> None:
+        config.DISPATCH_ORDERS_FILE.parent.mkdir(parents=True, exist_ok=True)
+        config.DISPATCH_ORDERS_FILE.write_text(
+            json.dumps(self.dispatch_orders, indent=2, ensure_ascii=False),
+            encoding="utf-8",
+        )
+
+    def enqueue_dispatch(
+        self,
+        *,
+        order_id: str,
+        crop_code: str,
+        market_name: str,
+        quantity_kg: float,
+        owner: dict,
+    ) -> DispatchOrder:
+        """Create an owned dispatch request, reserve stock, and persist it."""
+        with self._lock:
+            normalized_id = order_id.strip().upper()
+            if any(item.get("order_id") == normalized_id for item in self.dispatch_orders):
+                raise ValueError(f"Dispatch order {normalized_id} already exists.")
+            code = crop_code.strip().upper()
+            owner_id = owner["user_id"]
+            if owner.get("role") == "admin":
+                available_stock = self.inventory.stock_by_crop.get(code, 0.0)
+                relevant_orders = self.dispatch_orders
+            else:
+                farmer_id = owner.get("farmer_id", "")
+                available_stock = sum(
+                    float(record.yield_kg)
+                    for record in self.cultivations
+                    if record.farmer_id == farmer_id and record.crop_code == code
+                )
+                available_stock -= sum(
+                    float(item.get("quantity_kg", 0))
+                    for item in self.dispatch_orders
+                    if item.get("owner_id") == owner_id
+                    and item.get("crop_code") == code
+                    and item.get("status") == "Dispatched"
+                )
+                relevant_orders = [
+                    item for item in self.dispatch_orders if item.get("owner_id") == owner_id
+                ]
+            reserved = sum(
+                float(item.get("quantity_kg", 0))
+                for item in relevant_orders
+                if item.get("crop_code") == code
+                and item.get("status") in {"Pending", "Approved"}
+            )
+            available = available_stock - reserved
+            if quantity_kg > available:
+                raise ValueError(
+                    f"Insufficient unreserved stock for {code}: {max(0.0, available)} kg available, requested {quantity_kg} kg."
+                )
+
+            order = self.inventory.enqueue_dispatch(
+                order_id=normalized_id,
+                crop_code=code,
+                market_name=market_name,
+                quantity_kg=quantity_kg,
+            )
+            self.dispatch_orders.append(
+                {
+                    **order.to_dict(),
+                    "owner_id": owner["user_id"],
+                    "owner_name": owner["name"],
+                    "status": "Pending",
+                    "dispatched_at": None,
+                }
+            )
+            self._save_dispatch_orders()
+            return order
+
+    def approve_activity(self, activity_id: str) -> dict | None:
+        """Approve activity and advance an associated dispatch request."""
+        with self._lock:
+            for item in self.client_activity:
+                if item.get("activity_id") == activity_id and item.get("status") == "Pending":
+                    item["status"] = "Approved"
+                    order_id = (item.get("metadata") or {}).get("order_id")
+                    if order_id:
+                        order = next(
+                            (record for record in self.dispatch_orders if record.get("order_id") == order_id),
+                            None,
+                        )
+                        if order and order.get("status") == "Pending":
+                            order["status"] = "Approved"
+                            order["approved_at"] = datetime.now(UTC).isoformat(timespec="seconds")
+                            self._save_dispatch_orders()
+                    self._save_client_activity()
+                    return item
+        return None
+
+    def process_next_dispatch(self) -> DispatchOrder | None:
+        """Ship the oldest approved order, persist status, and deduct inventory."""
+        with self._lock:
+            if not self.inventory.dispatch_queue:
+                return None
+            order = self.inventory.dispatch_queue[0]
+            record = next(
+                (item for item in self.dispatch_orders if item.get("order_id") == order.order_id),
+                None,
+            )
+            if not record or record.get("status") != "Approved":
+                raise ValueError(f"Dispatch {order.order_id} must be approved before it can ship.")
+            processed = self.inventory.process_next_dispatch()
+            record["status"] = "Dispatched"
+            record["dispatched_at"] = datetime.now(UTC).isoformat(timespec="seconds")
+            self._save_dispatch_orders()
+            return processed
+
+    def link_user_to_farmer(self, user_id: str, farmer_id: str) -> dict | None:
+        """Attach a client account to one farmer profile for tenant scoping."""
+        with self._lock:
+            user = next((item for item in self.users if item.get("user_id") == user_id), None)
+            if not user:
+                return None
+            if user.get("farmer_id") and user["farmer_id"] != farmer_id:
+                raise ValueError("This client account is already linked to another farmer profile.")
+            user["farmer_id"] = farmer_id
+            self._save_users()
+            return self._public_user(user)
+
     def log_activity(
         self,
         actor: str,
         action: str,
         category: str = "Client",
         status: str = "Synced",
+        metadata: dict | None = None,
     ) -> dict:
         """Record a client or admin action for real-time oversight on the Admin Dashboard."""
         with self._lock:
@@ -290,20 +512,12 @@ class AgriDataManager:
                 "status": status,
                 "timestamp": datetime.now(UTC).isoformat(timespec="seconds"),
             }
+            if metadata:
+                entry["metadata"] = metadata
             self.client_activity.insert(0, entry)
             self.client_activity = self.client_activity[:60]
             self._save_client_activity()
             return entry
-
-    def approve_activity(self, activity_id: str) -> dict | None:
-        """Mark a pending client-side booking or activity item as Approved by Admin."""
-        with self._lock:
-            for item in self.client_activity:
-                if item.get("activity_id") == activity_id:
-                    item["status"] = "Approved"
-                    self._save_client_activity()
-                    return item
-            return None
 
     def to_raw_dict(self) -> dict[str, list[dict]]:
         """Convert all in-memory domain objects into serializable dictionaries."""

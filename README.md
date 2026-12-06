@@ -101,8 +101,9 @@ This repository is pre-configured with [`render.yaml`](render.yaml), [`Procfile`
    - **Build Command:** `pip install --upgrade pip && pip install -r requirements.txt`
    - **Start Command:** `gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 120`
    - **Health Check Path:** `/api/summary`
-   - **Environment Variables:** `PYTHON_VERSION=3.11.9`, `FLASK_DEBUG=0`, `MPLCONFIGDIR=/tmp/matplotlib`, `SECRET_KEY` (auto-generated)
-4. **Free Plan Notes:**
+   - **Environment Variables:** `PYTHON_VERSION=3.11.9`, `FLASK_DEBUG=0`, `MPLCONFIGDIR=/tmp/matplotlib`, `SECRET_KEY` (auto-generated), and a unique `ADMIN_PASSWORD` of at least 16 characters (set privately in the Render dashboard).
+4. **Private workspaces and dispatch:** Public visitors see the showcase site; client accounts only receive their linked farm records; admin pages and review APIs require an admin session. Client dispatch requests reserve that client’s own unshipped harvest, persist across restarts, and must be approved by an admin before the FIFO shipment can be processed.
+5. **Free Plan Notes:**
    - Render's free tier sleeps after ~15 minutes of inactivity (first load takes 30–60s).
    - Free-tier filesystem storage is ephemeral: seed datasets in `data/` load on boot and runtime additions persist until the next redeploy/restart.
 

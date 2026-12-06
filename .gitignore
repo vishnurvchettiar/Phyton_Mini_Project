@@ -34,6 +34,8 @@ htmlcov/
 # Environment & secrets
 .env
 .env.local
+/data/users.json
+/data/dispatch_orders.json
 
 # IDE
 .idea/
