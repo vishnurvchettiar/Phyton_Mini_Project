@@ -4,6 +4,7 @@ import AdminDashboard from "./components/AdminDashboard.jsx";
 import ClientPortal from "./components/ClientPortal.jsx";
 import LoginPage from "./components/LoginPage.jsx";
 import PublicHome from "./components/PublicHome.jsx";
+import { HeroConceptGallery } from "./components/HeroConcepts.jsx";
 
 export default function App({ initialState }) {
   const [data, setData] = useState(initialState);
@@ -68,7 +69,9 @@ export default function App({ initialState }) {
     }
   }
 
-  if (!data) {
+  const isHeroDesignPreview = import.meta.env.DEV && route === "/hero-designs";
+
+  if (!data && !isHeroDesignPreview) {
     return (
       <div style={{ padding: "3rem", textAlign: "center", color: "var(--ink-muted)" }}>
         Loading Smart Agriculture Intelligence...
@@ -76,13 +79,15 @@ export default function App({ initialState }) {
     );
   }
 
-  const user = data.user;
+  const user = data?.user;
   const isLoginRoute = route === "/login" || route === "/register";
   const isAdminRoute = route.startsWith("/admin");
   const isPublicHome = route === "/";
 
   let view = null;
-  if (isPublicHome) {
+  if (isHeroDesignPreview) {
+    view = <HeroConceptGallery />;
+  } else if (isPublicHome) {
     view = (
       <PublicHome
         data={data}

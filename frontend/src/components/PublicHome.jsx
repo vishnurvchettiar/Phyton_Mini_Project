@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { HomepageHero } from "./HeroConcepts.jsx";
 
 const CROP_VISUALS = [
   "linear-gradient(135deg, #1b4332 0%, #0f241c 100%)",
@@ -198,120 +199,7 @@ export default function PublicHome({
       </header>
 
       <main className="kk-main">
-        {/* Hero Backdrop & Brandemic Kinetic Headline */}
-        <section className="hero-backdrop kk-hero anim-rise">
-          <div className="kk-eyebrow">
-            <span className="beacon-dot" />
-            <span>
-              {data.counts?.farmers} Registered Farms · {data.counts?.active_markets} Active APMC
-              Mandis · Live Open-Meteo Sync
-            </span>
-          </div>
-
-          <h1 className="kk-hero-title">
-            A smart
-            <button
-              type="button"
-              className="inline-pill"
-              onClick={() =>
-                navigate(
-                  user ? (user.role === "admin" ? "/admin" : "/dashboard") : "/login"
-                )
-              }
-            >
-              🌾 {Number(data.kpis?.total_production_kg || 0).toLocaleString()} kg
-            </button>
-            platform
-            <br />
-            shaping
-            <button
-              type="button"
-              className="inline-pill is-violet"
-              onClick={() => navigate(user ? "/market-prices" : "/login")}
-            >
-              ▶ ₹{selectedRec?.best_price_per_quintal || 4950}/qtl
-            </button>
-            fairer harvests
-            <br />
-            for every farmer.
-          </h1>
-
-          <p className="kk-hero-sub">
-            Turn field yields, regional weather, and soil NPK telemetry into clear selling
-            decisions. Compare top APMC mandi prices in seconds and synchronize every harvest
-            across 4 verified storage formats.
-          </p>
-
-          <div
-            style={{
-              marginTop: "1.65rem",
-              display: "flex",
-              justifyContent: "center",
-              gap: "0.75rem",
-              flexWrap: "wrap",
-            }}
-          >
-            <button
-              type="button"
-              className="btn-shine btn-violet"
-              onClick={() =>
-                navigate(
-                  user ? (user.role === "admin" ? "/admin" : "/dashboard") : "/login"
-                )
-              }
-            >
-              {user ? "Open My Dashboard →" : "Sign In to Portal →"}
-            </button>
-            {!user && (
-              <button
-                type="button"
-                className="btn-shine btn-emerald"
-                onClick={() => navigate("/register")}
-              >
-                Create Farmer Account
-              </button>
-            )}
-            <a className="btn-shine btn-ghost" href="#live-markets">
-              Explore Mandi Rates
-            </a>
-          </div>
-
-          {/* Trust & Live Scale Strip */}
-          <div className="trust-strip">
-            <div>
-              <div style={{ fontSize: "1.45rem", fontWeight: 800, color: "#fff" }}>
-                {Number(data.kpis?.total_production_kg || 0).toLocaleString()} kg
-              </div>
-              <div style={{ fontSize: "0.75rem", color: "var(--ink-muted)" }}>
-                Verified Harvest Output
-              </div>
-            </div>
-            <div>
-              <div style={{ fontSize: "1.45rem", fontWeight: 800, color: "var(--emerald)" }}>
-                {data.kpis?.mean_yield_per_ha} kg/ha
-              </div>
-              <div style={{ fontSize: "0.75rem", color: "var(--ink-muted)" }}>
-                Mean Productivity (NumPy)
-              </div>
-            </div>
-            <div>
-              <div style={{ fontSize: "1.45rem", fontWeight: 800, color: "var(--amber)" }}>
-                {data.counts?.active_markets} Mandis
-              </div>
-              <div style={{ fontSize: "0.75rem", color: "var(--ink-muted)" }}>
-                Live APMC Price Coverage
-              </div>
-            </div>
-            <div>
-              <div style={{ fontSize: "1.45rem", fontWeight: 800, color: "#c4b5fd" }}>
-                4 Formats
-              </div>
-              <div style={{ fontSize: "0.75rem", color: "var(--ink-muted)" }}>
-                CSV · JSON · TXT · Binary
-              </div>
-            </div>
-          </div>
-        </section>
+        <HomepageHero data={data} user={user} navigate={navigate} selectedRec={selectedRec} />
 
         {/* Two-Row Counter-Scrolling Edge-Faded Marquee */}
         <section className="marquee-wrap" aria-label="Public Mandi & Hub Ticker">
