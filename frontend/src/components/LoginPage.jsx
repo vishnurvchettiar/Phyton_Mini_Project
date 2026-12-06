@@ -14,6 +14,8 @@ export default function LoginPage({
   const [regEmail, setRegEmail] = useState("");
   const [regPassword, setRegPassword] = useState("");
   const [regFarmerId, setRegFarmerId] = useState("");
+  const [resetEmail, setResetEmail] = useState("");
+  const [resetPassword, setResetPassword] = useState("");
   const [busy, setBusy] = useState(false);
 
   async function handleLogin(e) {
@@ -44,6 +46,35 @@ export default function LoginPage({
       notify(res.message || "Account created!", "ok");
     } catch (err) {
       notify(err.message || "Registration failed.", "err");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handlePasswordResetRequest(e) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const res = await postJson("/api/auth/request-password-reset", { email: resetEmail });
+      notify(res.message, "ok");
+    } catch (err) {
+      notify(err.message || "Unable to request a reset.", "err");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handlePasswordReset(e) {
+    e.preventDefault();
+    const token = new URLSearchParams(window.location.hash.slice(1)).get("token") || "";
+    setBusy(true);
+    try {
+      const res = await postJson("/api/auth/reset-password", { token, password: resetPassword });
+      window.history.replaceState({}, "", "/login");
+      setMode("login");
+      notify(res.message, "ok");
+    } catch (err) {
+      notify(err.message || "Password reset failed.", "err");
     } finally {
       setBusy(false);
     }
@@ -98,7 +129,7 @@ export default function LoginPage({
 
         {/* Right #f2efe9 Paper Login / Register Card */}
         <div className="folder-body paper-scope" style={{ borderRadius: "24px", padding: "2rem" }}>
-          <div style={{ display: "flex", gap: "0.5rem", marginBottom: "1.25rem" }}>
+          {["login", "register"].includes(mode) && <div style={{ display: "flex", gap: "0.5rem", marginBottom: "1.25rem" }}>
             <button
               type="button"
               className="btn-shine"
@@ -125,7 +156,7 @@ export default function LoginPage({
             >
               Create Client Account
             </button>
-          </div>
+          </div>}
 
           {mode === "login" ? (
             <form onSubmit={handleLogin} className="anim-rise">
@@ -152,6 +183,9 @@ export default function LoginPage({
                   onChange={(e) => setPassword(e.target.value)}
                 />
               </div>
+              <button type="button" onClick={() => { setResetEmail(identifier.includes("@") ? identifier : ""); setMode("forgot"); }} style={{ border: 0, background: "transparent", color: "var(--ink-dark-muted)", padding: "0 0 1rem", cursor: "pointer" }}>
+                Forgot password?
+              </button>
               <button
                 type="submit"
                 disabled={busy}
@@ -161,7 +195,7 @@ export default function LoginPage({
                 {busy ? "Signing in..." : "Sign In →"}
               </button>
             </form>
-          ) : (
+          ) : mode === "register" ? (
             <form onSubmit={handleRegister} className="anim-rise">
               <h2 style={{ margin: "0 0 0.35rem" }}>Create Client Account</h2>
               <p style={{ margin: "0 0 1.1rem", fontSize: "0.84rem", color: "var(--ink-dark-muted)" }}>
@@ -213,6 +247,28 @@ export default function LoginPage({
               >
                 {busy ? "Creating account..." : "Create Client Account →"}
               </button>
+            </form>
+          ) : mode === "forgot" ? (
+            <form onSubmit={handlePasswordResetRequest} className="anim-rise">
+              <h2 style={{ margin: "0 0 0.35rem" }}>Reset your password</h2>
+              <p style={{ margin: "0 0 1.1rem", fontSize: "0.84rem", color: "var(--ink-dark-muted)" }}>If an account exists for that email, we’ll send a one-time reset link.</p>
+              <div className="field" style={{ marginBottom: "1.2rem" }}>
+                <label>Email Address</label>
+                <input required type="email" autoComplete="email" value={resetEmail} onChange={(e) => setResetEmail(e.target.value)} />
+              </div>
+              <button type="submit" disabled={busy} className="btn-shine btn-dark" style={{ width: "100%" }}>{busy ? "Sending..." : "Send Reset Link"}</button>
+              <button type="button" onClick={() => setMode("login")} style={{ marginTop: "1rem", border: 0, background: "transparent", cursor: "pointer" }}>Back to sign in</button>
+            </form>
+          ) : (
+            <form onSubmit={handlePasswordReset} className="anim-rise">
+              <h2 style={{ margin: "0 0 0.35rem" }}>Choose a new password</h2>
+              <p style={{ margin: "0 0 1.1rem", fontSize: "0.84rem", color: "var(--ink-dark-muted)" }}>Use at least 12 characters. Reset links expire after 30 minutes and can only be used once.</p>
+              <div className="field" style={{ marginBottom: "1.2rem" }}>
+                <label>New Password</label>
+                <input required minLength={12} maxLength={1024} autoComplete="new-password" type="password" value={resetPassword} onChange={(e) => setResetPassword(e.target.value)} />
+              </div>
+              <button type="submit" disabled={busy} className="btn-shine btn-dark" style={{ width: "100%" }}>{busy ? "Updating..." : "Update Password"}</button>
+              <button type="button" onClick={() => setMode("forgot")} style={{ marginTop: "1rem", border: 0, background: "transparent", cursor: "pointer" }}>Request a fresh reset link</button>
             </form>
           )}
         </div>

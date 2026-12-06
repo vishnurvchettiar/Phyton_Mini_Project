@@ -80,7 +80,7 @@ export default function App({ initialState }) {
   }
 
   const user = data?.user;
-  const isLoginRoute = route === "/login" || route === "/register";
+  const isLoginRoute = ["/login", "/register", "/reset-password"].includes(route);
   const isAdminRoute = route.startsWith("/admin");
   const isPublicHome = route === "/";
 
@@ -96,10 +96,10 @@ export default function App({ initialState }) {
         onOpenAdvisory={setAdvisory}
       />
     );
-  } else if (isLoginRoute && !user) {
+  } else if ((isLoginRoute && !user) || route === "/reset-password") {
     view = (
       <LoginPage
-        initialMode={route === "/register" ? "register" : "login"}
+        initialMode={route === "/register" ? "register" : route === "/reset-password" ? "reset" : "login"}
         navigate={navigate}
         onLoginSuccess={handleLoginSuccess}
         notify={notify}

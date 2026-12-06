@@ -2,7 +2,11 @@
 
 import io
 import os
+import smtplib
+import threading
+import time
 import zipfile
+from email.message import EmailMessage
 from functools import wraps
 from types import SimpleNamespace
 
@@ -54,10 +58,19 @@ data_manager = AgriDataManager()
 if not config.STRUCT_MARKET_FILE.exists() or not config.PICKLE_DATA_FILE.exists():
     data_manager.sync_all_formats()
 
+_reset_request_lock = threading.Lock()
+_reset_request_times: dict[str, list[float]] = {}
+
 
 def _current_user() -> dict | None:
     user = session.get("user")
-    return user if isinstance(user, dict) else None
+    if not isinstance(user, dict):
+        return None
+    expected_version = data_manager.auth_version(str(user.get("user_id", "")))
+    if expected_version is None or session.get("auth_version") != expected_version:
+        session.clear()
+        return None
+    return user
 
 
 def _require_login_page(fn):
@@ -362,6 +375,15 @@ def register_page():
             url_for("admin_page" if user.get("role") == "admin" else "client_dashboard")
         )
     return _render_spa()
+
+
+@app.route("/reset-password")
+def reset_password_page():
+    """Render the password reset form linked from the account email."""
+    response = _render_spa()
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    return response
 
 
 @app.route("/dashboard")
@@ -696,6 +718,7 @@ def api_auth_login():
 
     session.clear()
     session["user"] = user
+    session["auth_version"] = data_manager.auth_version(user["user_id"])
     if user["role"] == "client":
         data_manager.log_activity(
             f"{user['name']} ({user['user_id']})",
@@ -722,6 +745,105 @@ def api_auth_login():
     )
 
 
+def _send_password_reset_email(email: str, token: str) -> bool:
+    """Send a reset link only when SMTP and a trusted public URL are configured."""
+    host = os.getenv("SMTP_HOST", "").strip()
+    base_url = os.getenv("PUBLIC_BASE_URL", "").strip().rstrip("/")
+    sender = os.getenv("SMTP_FROM", "").strip()
+    if not host or not base_url or not sender:
+        return False
+
+    message = EmailMessage()
+    message["Subject"] = "Reset your KisanKinetic password"
+    message["From"] = sender
+    message["To"] = email
+    message.set_content(
+        "We received a request to reset your KisanKinetic password. "
+        "Use this one-time link within 30 minutes:\n\n"
+        f"{base_url}/reset-password#token={token}\n\n"
+        "If you did not request this, you can ignore this email."
+    )
+
+    username = os.getenv("SMTP_USERNAME", "").strip()
+    password = os.getenv("SMTP_PASSWORD", "")
+    try:
+        port = int(os.getenv("SMTP_PORT", "587"))
+        with smtplib.SMTP(host, port, timeout=10) as server:
+            server.starttls()
+            if username:
+                server.login(username, password)
+            server.send_message(message)
+        return True
+    except (OSError, smtplib.SMTPException, ValueError):
+        app.logger.warning("Password reset email delivery failed")
+        return False
+
+
+@app.route("/api/auth/request-password-reset", methods=["POST"])
+def api_request_password_reset():
+    payload = request.get_json(silent=True) or {}
+    email = str(payload.get("email", "")).strip()
+    generic = "If an account exists for that email, a password reset link will be sent."
+    if _allow_password_reset_request(request.remote_addr or "unknown"):
+        issued = data_manager.create_password_reset_token(email)
+        if issued:
+            token, account_email = issued
+            if not _send_password_reset_email(account_email, token):
+                data_manager.clear_password_reset_token(account_email)
+    return jsonify({"ok": True, "message": generic})
+
+
+@app.route("/api/auth/reset-password", methods=["POST"])
+def api_reset_password():
+    payload = request.get_json(silent=True) or {}
+    token = str(payload.get("token", ""))
+    new_password = str(payload.get("password", ""))
+    if len(new_password) < 12 or len(new_password) > 1024:
+        return (
+            jsonify(
+                {
+                    "ok": False,
+                    "error": "Password must be between 12 and 1024 characters.",
+                }
+            ),
+            400,
+        )
+    if not data_manager.reset_password(token, new_password):
+        return (
+            jsonify(
+                {
+                    "ok": False,
+                    "error": "This reset link is invalid or expired. Request a new one.",
+                }
+            ),
+            400,
+        )
+    return jsonify(
+        {
+            "ok": True,
+            "message": "Password reset complete. Sign in with your new password.",
+        }
+    )
+
+
+def _allow_password_reset_request(client_ip: str) -> bool:
+    """Limit reset emails to five per IP per hour without storing email addresses."""
+    now = time.monotonic()
+    cutoff = now - 3600
+    with _reset_request_lock:
+        for ip, timestamps in list(_reset_request_times.items()):
+            recent = [stamp for stamp in timestamps if stamp > cutoff]
+            if recent:
+                _reset_request_times[ip] = recent
+            else:
+                _reset_request_times.pop(ip, None)
+        attempts = _reset_request_times.setdefault(client_ip, [])
+        if len(attempts) >= 5:
+            return False
+        attempts.append(now)
+        return True
+
+
 @app.route("/api/auth/register", methods=["POST"])
 def api_auth_register():
     payload = request.get_json(silent=True) or {}
@@ -737,6 +859,7 @@ def api_auth_register():
 
     session.clear()
     session["user"] = user
+    session["auth_version"] = data_manager.auth_version(user["user_id"])
     data_manager.log_activity(
         f"{user['name']} ({user['user_id']})",
         f"Created new client account ({user['email']})",

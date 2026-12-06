@@ -1,11 +1,16 @@
 """Unified DataManager coordinating domain models, validation, inventory, and 4-format storage."""
 
+import hashlib
+import hmac
 import json
 import os
+import secrets
 import threading
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
-from werkzeug.security import check_password_hash, generate_password_hash
+from argon2 import PasswordHasher
+from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
+from werkzeug.security import check_password_hash
 
 import config
 from models import (
@@ -36,6 +41,36 @@ from validators import (
     validate_market_payload,
     validate_weather_payload,
 )
+
+
+_PASSWORD_HASHER = PasswordHasher()
+
+
+def _hash_password(password: str) -> str:
+    """Hash new credentials with Argon2id."""
+    return _PASSWORD_HASHER.hash(password)
+
+
+def _verify_password(password_hash: str, password: str) -> bool:
+    """Verify Argon2id or a legacy Werkzeug hash without exposing credentials."""
+    if password_hash.startswith("$argon2id$"):
+        try:
+            return _PASSWORD_HASHER.verify(password_hash, password)
+        except (VerifyMismatchError, VerificationError, InvalidHashError):
+            return False
+    try:
+        return check_password_hash(password_hash, password)
+    except (ValueError, TypeError):
+        return False
+
+
+def _needs_password_rehash(password_hash: str) -> bool:
+    if not password_hash.startswith("$argon2id$"):
+        return True
+    try:
+        return _PASSWORD_HASHER.check_needs_rehash(password_hash)
+    except (VerificationError, InvalidHashError):
+        return True
 
 
 class AgriDataManager:
@@ -99,13 +134,13 @@ class AgriDataManager:
                             password_hash = user.get("password_hash", "")
                             if (
                                 user.get("role") == "admin"
-                                and check_password_hash(password_hash, "admin123")
+                                and _verify_password(password_hash, "admin123")
                             ):
-                                user["password_hash"] = generate_password_hash(admin_password)
+                                user["password_hash"] = _hash_password(admin_password)
                                 changed = True
                             elif (
                                 user.get("role") == "client"
-                                and check_password_hash(password_hash, "farmer123")
+                                and _verify_password(password_hash, "farmer123")
                             ):
                                 changed = True
                                 continue
@@ -120,7 +155,7 @@ class AgriDataManager:
                                     "username": "admin",
                                     "role": "admin",
                                     "farmer_id": "",
-                                    "password_hash": generate_password_hash(admin_password),
+                                    "password_hash": _hash_password(admin_password),
                                     "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
                                     "last_login": None,
                                 }
@@ -142,7 +177,7 @@ class AgriDataManager:
                 "username": "admin",
                 "role": "admin",
                 "farmer_id": "",
-                "password_hash": generate_password_hash(
+                "password_hash": _hash_password(
                     os.environ.get("ADMIN_PASSWORD", "admin123")
                 ),
                 "created_at": "2026-03-28T06:00:00+00:00",
@@ -158,7 +193,7 @@ class AgriDataManager:
                 "username": "arjun",
                 "role": "client",
                 "farmer_id": "FRM-1001",
-                "password_hash": generate_password_hash("farmer123"),
+                "password_hash": _hash_password("farmer123"),
                 "created_at": "2026-03-28T06:05:00+00:00",
                 "last_login": None,
             },
@@ -169,7 +204,7 @@ class AgriDataManager:
                 "username": "harpreet",
                 "role": "client",
                 "farmer_id": "FRM-1002",
-                "password_hash": generate_password_hash("farmer123"),
+                "password_hash": _hash_password("farmer123"),
                 "created_at": "2026-03-28T06:10:00+00:00",
                 "last_login": None,
             },
@@ -182,6 +217,14 @@ class AgriDataManager:
             json.dumps(self.users, indent=2, ensure_ascii=False),
             encoding="utf-8",
         )
+
+    def auth_version(self, user_id: str) -> int | None:
+        """Return the session version used to invalidate sessions after a reset."""
+        with self._lock:
+            user = next(
+                (item for item in self.users if item.get("user_id") == user_id), None
+            )
+            return int(user.get("auth_version", 0)) if user else None
 
     @staticmethod
     def _public_user(user: dict) -> dict:
@@ -209,7 +252,9 @@ class AgriDataManager:
             for user in self.users:
                 if (
                     user["email"].lower() == ident or user["username"].lower() == ident
-                ) and check_password_hash(user["password_hash"], password):
+                ) and _verify_password(user["password_hash"], password):
+                    if _needs_password_rehash(user["password_hash"]):
+                        user["password_hash"] = _hash_password(password)
                     user["last_login"] = datetime.now(UTC).isoformat(timespec="seconds")
                     self._save_users()
                     return self._public_user(user)
@@ -253,13 +298,76 @@ class AgriDataManager:
                 "username": username,
                 "role": "client",
                 "farmer_id": clean_farmer_id,
-                "password_hash": generate_password_hash(password),
+                "password_hash": _hash_password(password),
                 "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
                 "last_login": datetime.now(UTC).isoformat(timespec="seconds"),
             }
             self.users.append(new_user)
             self._save_users()
             return self._public_user(new_user)
+
+    def create_password_reset_token(self, email: str) -> tuple[str, str] | None:
+        """Create a one-time, 30-minute reset token and persist only its digest."""
+        clean_email = email.strip().lower()
+        if not clean_email:
+            return None
+        with self._lock:
+            user = next(
+                (item for item in self.users if item["email"].lower() == clean_email),
+                None,
+            )
+            if not user:
+                return None
+            token = secrets.token_urlsafe(32)
+            user["password_reset_token_hash"] = hashlib.sha256(
+                token.encode("utf-8")
+            ).hexdigest()
+            user["password_reset_expires_at"] = (
+                datetime.now(UTC) + timedelta(minutes=30)
+            ).isoformat()
+            self._save_users()
+            return token, user["email"]
+
+    def clear_password_reset_token(self, email: str) -> None:
+        """Invalidate a reset token when delivery fails."""
+        clean_email = email.strip().lower()
+        with self._lock:
+            user = next(
+                (item for item in self.users if item["email"].lower() == clean_email),
+                None,
+            )
+            if user:
+                user.pop("password_reset_token_hash", None)
+                user.pop("password_reset_expires_at", None)
+                self._save_users()
+
+    def reset_password(self, token: str, new_password: str) -> bool:
+        """Apply a valid one-time reset token and store only an Argon2id hash."""
+        if len(new_password) < 12 or len(new_password) > 1024 or not token:
+            return False
+        candidate_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+        now = datetime.now(UTC)
+        with self._lock:
+            for user in self.users:
+                stored_hash = user.get("password_reset_token_hash", "")
+                expires_at = user.get("password_reset_expires_at", "")
+                if not stored_hash or not hmac.compare_digest(stored_hash, candidate_hash):
+                    continue
+                try:
+                    if datetime.fromisoformat(expires_at) <= now:
+                        user.pop("password_reset_token_hash", None)
+                        user.pop("password_reset_expires_at", None)
+                        self._save_users()
+                        return False
+                except (TypeError, ValueError):
+                    return False
+                user["password_hash"] = _hash_password(new_password)
+                user["auth_version"] = int(user.get("auth_version", 0)) + 1
+                user.pop("password_reset_token_hash", None)
+                user.pop("password_reset_expires_at", None)
+                self._save_users()
+                return True
+        return False
 
     def _load_client_activity(self) -> None:
         """Load persisted client-side activity feed or initialize realistic seed entries."""

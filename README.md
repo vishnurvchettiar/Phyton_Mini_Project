@@ -103,7 +103,8 @@ This repository is pre-configured with [`render.yaml`](render.yaml), [`Procfile`
    - **Health Check Path:** `/api/summary`
    - **Environment Variables:** `PYTHON_VERSION=3.11.9`, `FLASK_DEBUG=0`, `MPLCONFIGDIR=/tmp/matplotlib`, plus auto-generated `SECRET_KEY` and `ADMIN_PASSWORD`. Render generates a private admin password on first deploy; retrieve it from the service's environment settings to sign in as `admin`.
 4. **Private workspaces and dispatch:** Public visitors see the showcase site; client accounts only receive their linked farm records; admin pages and review APIs require an admin session. Client dispatch requests reserve that client’s own unshipped harvest, persist across restarts, and must be approved by an admin before the FIFO shipment can be processed.
-5. **Free Plan Notes:**
+5. **Password security:** New passwords use Argon2id. Existing Werkzeug scrypt/PBKDF2 hashes remain valid and are upgraded to Argon2id after a successful sign-in. Passwords are never stored recoverably. To enable password reset emails, configure `PUBLIC_BASE_URL`, `SMTP_HOST`, `SMTP_PORT` (usually `587`), `SMTP_FROM`, and (when required) `SMTP_USERNAME` and `SMTP_PASSWORD`. Reset tokens are one-use, expire after 30 minutes, and only their SHA-256 digests are persisted.
+6. **Free Plan Notes:**
    - Render's free tier sleeps after ~15 minutes of inactivity (first load takes 30–60s).
    - Free-tier filesystem storage is ephemeral: seed datasets in `data/` load on boot and runtime additions persist until the next redeploy/restart.
 
