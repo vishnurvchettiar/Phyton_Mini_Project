@@ -177,6 +177,15 @@ export default function ClientPortal({
           </nav>
 
           <div style={{ display: "flex", gap: "0.55rem", flexWrap: "wrap" }}>
+            {data.user?.role === "admin" && (
+              <button
+                type="button"
+                className="btn-shine btn-emerald"
+                onClick={() => navigate("/admin")}
+              >
+                ← Back to Admin
+              </button>
+            )}
             <button
               type="button"
               className="btn-shine btn-violet"

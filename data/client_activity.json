@@ -1,5 +1,21 @@
 [
   {
+    "activity_id": "ACT-1008",
+    "actor": "Admin Console",
+    "category": "Storage",
+    "action": "Triggered full 4-format storage sync (CSV, JSON, TXT, Pickle & Struct BIN)",
+    "status": "Synced",
+    "timestamp": "2026-12-06T15:33:23+00:00"
+  },
+  {
+    "activity_id": "ACT-1007",
+    "actor": "Arjun Deshmukh (USR-1001)",
+    "category": "Auth",
+    "action": "Signed into Client Dashboard",
+    "status": "Active",
+    "timestamp": "2026-12-06T15:33:18+00:00"
+  },
+  {
     "activity_id": "ACT-1006",
     "actor": "Admin Console",
     "category": "Storage",
