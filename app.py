@@ -526,24 +526,56 @@ def market_page():
         action = request.form.get("action", "add_price")
         if action == "scrape_prices":
             custom_url = request.form.get("source_url", "").strip() or None
-            scraped = fetch_market_prices(source_url=custom_url, force_refresh=True)
+            try:
+                scraped = fetch_market_prices(
+                    source_url=custom_url, force_refresh=True
+                )
+            except Exception:
+                app.logger.exception("Market price scrape failed")
+                flash(
+                    "Price import failed unexpectedly. No records were imported; check the server logs and try again.",
+                    "error",
+                )
+                return redirect(url_for("market_page"))
+
             added = 0
+            rejected = 0
             for item in scraped["data"]:
                 try:
                     data_manager.add_market_price(item)
                     added += 1
                 except ValidationError:
-                    continue
+                    rejected += 1
+
             data_manager.log_activity(
                 _current_user()["name"],
                 f"Extracted {len(scraped['data'])} prices from {scraped['source']} ({added} new)",
                 category="Market",
-                status="Synced",
+                status="Synced" if added else "Warning",
             )
-            flash(
-                f"Extracted {len(scraped['data'])} prices from '{scraped['source']}' ({added} new records added).",
-                "success",
-            )
+            if scraped.get("fallback"):
+                flash(
+                    f"{scraped['message']} Imported {added} sample-feed records instead. "
+                    "These are demonstration data, not prices from the requested source.",
+                    "warning",
+                )
+            elif added == 0:
+                flash(
+                    f"No new prices were imported from '{scraped['source']}'. "
+                    f"{rejected} extracted records failed validation or were duplicates.",
+                    "warning",
+                )
+            else:
+                details = []
+                if rejected:
+                    details.append(f"{rejected} rejected or duplicate")
+                if scraped.get("invalid_rows"):
+                    details.append(f"{scraped['invalid_rows']} malformed source rows skipped")
+                suffix = f" ({'; '.join(details)})" if details else ""
+                flash(
+                    f"Imported {added} new prices from '{scraped['source']}'{suffix}.",
+                    "success" if not details else "warning",
+                )
             return redirect(url_for("market_page"))
 
         try:
