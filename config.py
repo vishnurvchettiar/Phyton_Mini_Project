@@ -1,5 +1,6 @@
 """Central configuration, filesystem paths, and schema constants."""
 
+import os
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -30,6 +31,8 @@ STRUCT_MARKET_FILE = DATA_DIR / "market_records.bin"
 CLIENT_ACTIVITY_FILE = DATA_DIR / "client_activity.json"
 DISPATCH_ORDERS_FILE = DATA_DIR / "dispatch_orders.json"
 USERS_FILE = DATA_DIR / "users.json"
+MONGODB_URI = os.getenv("MONGODB_URI", "").strip()
+MONGODB_DATABASE = os.getenv("MONGODB_DATABASE") or "kisankinetic"
 
 CSV_SCHEMAS = {
     "farmers": ["farmer_id", "name", "phone", "email", "village", "district", "state"],

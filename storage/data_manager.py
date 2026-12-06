@@ -31,6 +31,7 @@ from storage.binary_store import (
 )
 from storage.csv_store import read_csv_records, write_csv_records
 from storage.json_store import read_json_records, write_json_records
+from storage.mongo_store import MongoStore
 from storage.text_store import write_text_summary
 from validators import (
     ValidationError,
@@ -88,11 +89,27 @@ class AgriDataManager:
         self.users: list[dict] = []
         self.inventory = CropInventoryManager()
         self._lock = threading.RLock()
+        if os.getenv("RENDER") == "true" and not config.MONGODB_URI:
+            raise RuntimeError("Set MONGODB_URI in Render before deploying persistent data storage.")
+        self.mongo_store = None
+        if config.MONGODB_URI:
+            try:
+                self.mongo_store = MongoStore(config.MONGODB_URI, config.MONGODB_DATABASE)
+            except Exception:
+                raise RuntimeError(
+                    "MongoDB connection failed. Check MONGODB_URI, the database user, and Atlas network access."
+                ) from None
+        self._initializing = True
         self.load_all()
+        self._initializing = False
+        self._persist_mongo_state()
 
     def load_all(self) -> None:
         """Load datasets from CSV (falling back to JSON/pickle if CSV is absent) and sync inventory."""
-        if all(path.exists() for path in config.CSV_FILES.values()):
+        mongo_state = self.mongo_store.load_state() if self.mongo_store else None
+        if mongo_state is not None:
+            raw = {key: mongo_state.get(key, []) for key in config.CSV_FILES}
+        elif all(path.exists() for path in config.CSV_FILES.values()):
             raw = {
                 key: read_csv_records(path) for key, path in config.CSV_FILES.items()
             }
@@ -116,58 +133,67 @@ class AgriDataManager:
             MarketPriceRecord.from_dict(r) for r in raw.get("market_prices", [])
         ]
         self.inventory.load_from_records(self.cultivations, self.market_prices)
-        self._load_client_activity()
-        self._load_dispatch_orders()
-        self._load_users()
+        self._load_client_activity(
+            mongo_state.get("client_activity", []) if mongo_state is not None else None
+        )
+        self._load_dispatch_orders(
+            mongo_state.get("dispatch_orders", []) if mongo_state is not None else None
+        )
+        self._load_users(mongo_state.get("users", []) if mongo_state is not None else None)
 
-    def _load_users(self) -> None:
-        """Load persisted accounts or seed local demo users with deploy-configured admin credentials."""
-        if config.USERS_FILE.exists():
+    def _load_users(self, initial_records: list[dict] | None = None) -> None:
+        """Load accounts from MongoDB or local storage, then seed when empty."""
+        if initial_records is not None:
+            loaded = initial_records
+        elif config.USERS_FILE.exists():
             try:
                 loaded = json.loads(config.USERS_FILE.read_text(encoding="utf-8"))
-                if isinstance(loaded, list) and loaded:
-                    if os.getenv("RENDER") == "true":
-                        admin_password = os.environ["ADMIN_PASSWORD"]
-                        production_users = []
-                        changed = False
-                        for user in loaded:
-                            password_hash = user.get("password_hash", "")
-                            if (
-                                user.get("role") == "admin"
-                                and _verify_password(password_hash, "admin123")
-                            ):
-                                user["password_hash"] = _hash_password(admin_password)
-                                changed = True
-                            elif (
-                                user.get("role") == "client"
-                                and _verify_password(password_hash, "farmer123")
-                            ):
-                                changed = True
-                                continue
-                            production_users.append(user)
-                        self.users = production_users
-                        if not any(user.get("role") == "admin" for user in self.users):
-                            self.users.append(
-                                {
-                                    "user_id": "USR-0001",
-                                    "name": "System Administrator",
-                                    "email": "admin@kisankinetic.in",
-                                    "username": "admin",
-                                    "role": "admin",
-                                    "farmer_id": "",
-                                    "password_hash": _hash_password(admin_password),
-                                    "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
-                                    "last_login": None,
-                                }
-                            )
-                            changed = True
-                        if changed:
-                            self._save_users()
-                    else:
-                        self.users = loaded
-                    return
             except (OSError, json.JSONDecodeError):
-                pass
+                loaded = []
+        else:
+            loaded = []
+
+        if isinstance(loaded, list) and loaded:
+            if os.getenv("RENDER") == "true":
+                admin_password = os.environ["ADMIN_PASSWORD"]
+                production_users = []
+                changed = False
+                for user in loaded:
+                    password_hash = user.get("password_hash", "")
+                    if (
+                        user.get("role") == "admin"
+                        and _verify_password(password_hash, "admin123")
+                    ):
+                        user["password_hash"] = _hash_password(admin_password)
+                        changed = True
+                    elif (
+                        user.get("role") == "client"
+                        and _verify_password(password_hash, "farmer123")
+                    ):
+                        changed = True
+                        continue
+                    production_users.append(user)
+                self.users = production_users
+                if not any(user.get("role") == "admin" for user in self.users):
+                    self.users.append(
+                        {
+                            "user_id": "USR-0001",
+                            "name": "System Administrator",
+                            "email": "admin@kisankinetic.in",
+                            "username": "admin",
+                            "role": "admin",
+                            "farmer_id": "",
+                            "password_hash": _hash_password(admin_password),
+                            "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
+                            "last_login": None,
+                        }
+                    )
+                    changed = True
+                if changed:
+                    self._save_users()
+            else:
+                self.users = loaded
+            return
 
         self.users = [
             {
@@ -185,30 +211,32 @@ class AgriDataManager:
             },
         ]
         if os.getenv("RENDER") != "true":
-            self.users.extend([
-            {
-                "user_id": "USR-1001",
-                "name": "Arjun Deshmukh",
-                "email": "arjun.deshmukh@agri.in",
-                "username": "arjun",
-                "role": "client",
-                "farmer_id": "FRM-1001",
-                "password_hash": _hash_password("farmer123"),
-                "created_at": "2026-03-28T06:05:00+00:00",
-                "last_login": None,
-            },
-            {
-                "user_id": "USR-1002",
-                "name": "Harpreet Singh",
-                "email": "harpreet.singh@agri.in",
-                "username": "harpreet",
-                "role": "client",
-                "farmer_id": "FRM-1002",
-                "password_hash": _hash_password("farmer123"),
-                "created_at": "2026-03-28T06:10:00+00:00",
-                "last_login": None,
-            },
-            ])
+            self.users.extend(
+                [
+                    {
+                        "user_id": "USR-1001",
+                        "name": "Arjun Deshmukh",
+                        "email": "arjun.deshmukh@agri.in",
+                        "username": "arjun",
+                        "role": "client",
+                        "farmer_id": "FRM-1001",
+                        "password_hash": _hash_password("farmer123"),
+                        "created_at": "2026-03-28T06:05:00+00:00",
+                        "last_login": None,
+                    },
+                    {
+                        "user_id": "USR-1002",
+                        "name": "Harpreet Singh",
+                        "email": "harpreet.singh@agri.in",
+                        "username": "harpreet",
+                        "role": "client",
+                        "farmer_id": "FRM-1002",
+                        "password_hash": _hash_password("farmer123"),
+                        "created_at": "2026-03-28T06:10:00+00:00",
+                        "last_login": None,
+                    },
+                ]
+            )
         self._save_users()
 
     def _save_users(self) -> None:
@@ -217,6 +245,7 @@ class AgriDataManager:
             json.dumps(self.users, indent=2, ensure_ascii=False),
             encoding="utf-8",
         )
+        self._persist_mongo_state()
 
     def auth_version(self, user_id: str) -> int | None:
         """Return the session version used to invalidate sessions after a reset."""
@@ -369,8 +398,11 @@ class AgriDataManager:
                 return True
         return False
 
-    def _load_client_activity(self) -> None:
+    def _load_client_activity(self, initial_records: list[dict] | None = None) -> None:
         """Load persisted client-side activity feed or initialize realistic seed entries."""
+        if initial_records is not None:
+            self.client_activity = initial_records
+            return
         if config.CLIENT_ACTIVITY_FILE.exists():
             try:
                 loaded = json.loads(
@@ -424,15 +456,19 @@ class AgriDataManager:
             json.dumps(self.client_activity[:60], indent=2, ensure_ascii=False),
             encoding="utf-8",
         )
+        self._persist_mongo_state()
 
-    def _load_dispatch_orders(self) -> None:
+    def _load_dispatch_orders(self, initial_records: list[dict] | None = None) -> None:
         """Restore the dispatch ledger and reserve or deduct stock after a restart."""
-        try:
-            loaded = json.loads(config.DISPATCH_ORDERS_FILE.read_text(encoding="utf-8"))
-            if not isinstance(loaded, list):
+        if initial_records is not None:
+            loaded = initial_records
+        else:
+            try:
+                loaded = json.loads(config.DISPATCH_ORDERS_FILE.read_text(encoding="utf-8"))
+                if not isinstance(loaded, list):
+                    loaded = []
+            except (OSError, json.JSONDecodeError):
                 loaded = []
-        except (OSError, json.JSONDecodeError):
-            loaded = []
 
         self.dispatch_orders = loaded
         reserved: dict[str, float] = {}
@@ -476,6 +512,7 @@ class AgriDataManager:
             json.dumps(self.dispatch_orders, indent=2, ensure_ascii=False),
             encoding="utf-8",
         )
+        self._persist_mongo_state()
 
     def enqueue_dispatch(
         self,
@@ -648,6 +685,7 @@ class AgriDataManager:
             write_text_summary(config.TEXT_SUMMARY_FILE, raw)
             save_pickle(config.PICKLE_DATA_FILE, raw)
             save_market_struct(config.STRUCT_MARKET_FILE, raw["market_prices"])
+            self._persist_mongo_state()
             return {
                 "csv": str(config.DATA_DIR),
                 "json": str(config.JSON_DATA_FILE),
@@ -655,6 +693,17 @@ class AgriDataManager:
                 "pickle": str(config.PICKLE_DATA_FILE),
                 "binary_struct": str(config.STRUCT_MARKET_FILE),
             }
+
+    def _persist_mongo_state(self) -> None:
+        """Persist the complete current state to MongoDB when configured."""
+        if not getattr(self, "mongo_store", None) or getattr(self, "_initializing", False):
+            return
+        with self._lock:
+            state = self.to_raw_dict()
+            state["users"] = self.users
+            state["client_activity"] = self.client_activity[:60]
+            state["dispatch_orders"] = self.dispatch_orders
+            self.mongo_store.save_state(state)
 
     def add_farmer(self, payload: dict) -> Farmer:
         ok, errors = validate_farmer_payload(payload)
