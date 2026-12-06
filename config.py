@@ -27,6 +27,7 @@ JSON_DATA_FILE = DATA_DIR / "agri_records.json"
 TEXT_SUMMARY_FILE = DATA_DIR / "agri_summary.txt"
 PICKLE_DATA_FILE = DATA_DIR / "agri_records.pkl"
 STRUCT_MARKET_FILE = DATA_DIR / "market_records.bin"
+CLIENT_ACTIVITY_FILE = DATA_DIR / "client_activity.json"
 
 CSV_SCHEMAS = {
     "farmers": ["farmer_id", "name", "phone", "email", "village", "district", "state"],

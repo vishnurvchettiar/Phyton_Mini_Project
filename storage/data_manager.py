@@ -1,6 +1,8 @@
 """Unified DataManager coordinating domain models, validation, inventory, and 4-format storage."""
 
+import json
 import threading
+from datetime import UTC, datetime
 
 import config
 from models import (
@@ -42,6 +44,7 @@ class AgriDataManager:
         self.cultivations: list[CultivationRecord] = []
         self.weather_soil: list[WeatherSoilRecord] = []
         self.market_prices: list[MarketPriceRecord] = []
+        self.client_activity: list[dict] = []
         self.inventory = CropInventoryManager()
         self._lock = threading.RLock()
         self.load_all()
@@ -72,6 +75,104 @@ class AgriDataManager:
             MarketPriceRecord.from_dict(r) for r in raw.get("market_prices", [])
         ]
         self.inventory.load_from_records(self.cultivations, self.market_prices)
+        self._load_client_activity()
+
+    def _load_client_activity(self) -> None:
+        """Load persisted client-side activity feed or initialize realistic seed entries."""
+        if config.CLIENT_ACTIVITY_FILE.exists():
+            try:
+                loaded = json.loads(
+                    config.CLIENT_ACTIVITY_FILE.read_text(encoding="utf-8")
+                )
+                if isinstance(loaded, list):
+                    self.client_activity = loaded
+                    return
+            except (OSError, json.JSONDecodeError):
+                pass
+
+        self.client_activity = [
+            {
+                "activity_id": "ACT-1004",
+                "actor": "Arjun Deshmukh (FRM-1001)",
+                "category": "Cultivation",
+                "action": "Logged 68,800 kg Rabi Onion harvest on LND-2001 (Niphad)",
+                "status": "Synced",
+                "timestamp": "2026-03-28T09:15:00+00:00",
+            },
+            {
+                "activity_id": "ACT-1003",
+                "actor": "Harpreet Singh (FRM-1002)",
+                "category": "Cultivation",
+                "action": "Logged 22,400 kg Kharif Paddy harvest on LND-2002 (Ludhiana)",
+                "status": "Synced",
+                "timestamp": "2026-03-28T08:40:00+00:00",
+            },
+            {
+                "activity_id": "ACT-1002",
+                "actor": "Kavitha Rajan (FRM-1003)",
+                "category": "Weather",
+                "action": "Reviewed Thanjavur Kharif rainfall & soil pH 6.6 telemetry",
+                "status": "Active",
+                "timestamp": "2026-03-28T07:50:00+00:00",
+            },
+            {
+                "activity_id": "ACT-1001",
+                "actor": "Mahesh Patel (FRM-1004)",
+                "category": "Market",
+                "action": "Compared Indore Mandi vs Khanna Mandi Wheat rates (₹2,560/qtl)",
+                "status": "Synced",
+                "timestamp": "2026-03-28T06:30:00+00:00",
+            },
+        ]
+        self._save_client_activity()
+
+    def _save_client_activity(self) -> None:
+        config.CLIENT_ACTIVITY_FILE.parent.mkdir(parents=True, exist_ok=True)
+        config.CLIENT_ACTIVITY_FILE.write_text(
+            json.dumps(self.client_activity[:60], indent=2, ensure_ascii=False),
+            encoding="utf-8",
+        )
+
+    def log_activity(
+        self,
+        actor: str,
+        action: str,
+        category: str = "Client",
+        status: str = "Synced",
+    ) -> dict:
+        """Record a client or admin action for real-time oversight on the Admin Dashboard."""
+        with self._lock:
+            max_num = max(
+                (
+                    int(item["activity_id"].split("-")[1])
+                    for item in self.client_activity
+                    if "-" in str(item.get("activity_id", ""))
+                    and item["activity_id"].split("-")[1].isdigit()
+                ),
+                default=1000,
+            )
+            entry = {
+                "activity_id": f"ACT-{max_num + 1}",
+                "actor": actor.strip() or "Client Portal User",
+                "category": category,
+                "action": action,
+                "status": status,
+                "timestamp": datetime.now(UTC).isoformat(timespec="seconds"),
+            }
+            self.client_activity.insert(0, entry)
+            self.client_activity = self.client_activity[:60]
+            self._save_client_activity()
+            return entry
+
+    def approve_activity(self, activity_id: str) -> dict | None:
+        """Mark a pending client-side booking or activity item as Approved by Admin."""
+        with self._lock:
+            for item in self.client_activity:
+                if item.get("activity_id") == activity_id:
+                    item["status"] = "Approved"
+                    self._save_client_activity()
+                    return item
+            return None
 
     def to_raw_dict(self) -> dict[str, list[dict]]:
         """Convert all in-memory domain objects into serializable dictionaries."""
