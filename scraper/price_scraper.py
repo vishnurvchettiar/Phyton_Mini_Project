@@ -52,6 +52,39 @@ def parse_market_html(html: str, source_label: str = "html-parser") -> list[dict
     return rows
 
 
+def _parse_market_html_with_errors(
+    html: str, source_label: str
+) -> tuple[list[dict], int]:
+    """Parse rows and count malformed price rows for the caller's status message."""
+    soup = BeautifulSoup(html, "html.parser")
+    rows: list[dict] = []
+    invalid_rows = 0
+    today = datetime.now(UTC).strftime("%Y-%m-%d")
+
+    for idx, tr in enumerate(soup.select("table tbody tr"), start=1):
+        cells = [td.get_text(strip=True) for td in tr.find_all("td")]
+        if len(cells) < 6:
+            invalid_rows += 1
+            continue
+        try:
+            rows.append(
+                {
+                    "price_id": f"PRC-{9000 + idx}",
+                    "crop_code": cells[0].upper(),
+                    "crop_name": cells[1],
+                    "market_name": cells[2],
+                    "state": cells[3],
+                    "price_per_quintal": float(cells[4].replace(",", "")),
+                    "arrivals_tonnes": float(cells[5].replace(",", "")),
+                    "recorded_date": today,
+                    "source": source_label,
+                }
+            )
+        except ValueError:
+            invalid_rows += 1
+    return rows, invalid_rows
+
+
 def fetch_market_prices(
     source_url: str | None = None, force_refresh: bool = False
 ) -> dict:
@@ -64,14 +97,21 @@ def fetch_market_prices(
     if source_url:
         html = fetch_url_text(source_url, check_robots=True)
         if html:
-            parsed = parse_market_html(html, source_label=source_url)
+            parsed, invalid_rows = _parse_market_html_with_errors(html, source_url)
             if parsed:
                 write_cache("market_prices_web", parsed, source=source_url)
                 return {
                     "cached_at": datetime.now(UTC).isoformat(timespec="seconds"),
                     "source": source_url,
                     "data": parsed,
+                    "invalid_rows": invalid_rows,
+                    "fallback": False,
                 }
+            failure = "The source returned no usable price rows."
+        else:
+            failure = "The source could not be reached or is disallowed by robots.txt."
+    else:
+        failure = None
 
     fallback_rows = parse_market_html(
         SAMPLE_MARKET_HTML, source_label="bs4-sample-feed"
@@ -81,4 +121,7 @@ def fetch_market_prices(
         "cached_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "source": "bs4-sample-feed",
         "data": fallback_rows,
+        "fallback": bool(source_url),
+        "message": failure,
+        "invalid_rows": invalid_rows if source_url and html else 0,
     }
