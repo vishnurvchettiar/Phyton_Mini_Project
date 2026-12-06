@@ -83,6 +83,21 @@ def generate_matplotlib_charts(data_manager) -> dict[str, str]:
         return _render_matplotlib_charts(data_manager)
 
 
+def _style_dark_axes(fig, ax, grid_axis: str = "y") -> None:
+    """Apply Dark Cinematic styling so Matplotlib charts match the dashboard theme."""
+    fig.patch.set_facecolor("#0b1612")
+    ax.set_facecolor("#0e1b16")
+    ax.tick_params(colors="#b7d7c8", labelsize=9)
+    ax.xaxis.label.set_color("#b7d7c8")
+    ax.yaxis.label.set_color("#b7d7c8")
+    ax.title.set_color("#ecfdf5")
+    for spine in ("top", "right"):
+        ax.spines[spine].set_visible(False)
+    for spine in ("bottom", "left"):
+        ax.spines[spine].set_color("#1e3a2f")
+    ax.grid(axis=grid_axis, linestyle="--", alpha=0.3, color="#34d399")
+
+
 def _render_matplotlib_charts(data_manager) -> dict[str, str]:
     """Thread-locked helper that writes PNG charts into static/charts/."""
     config.CHARTS_DIR.mkdir(parents=True, exist_ok=True)
@@ -98,14 +113,14 @@ def _render_matplotlib_charts(data_manager) -> dict[str, str]:
     if crop_rows:
         labels = [r["crop_name"] for r in crop_rows]
         values = [r["total_yield_kg"] for r in crop_rows]
-        bars = ax.bar(labels, values, color="#2d6a4f", edgecolor="#1b4332")
-        ax.bar_label(bars, fmt="%.0f", padding=3, fontsize=8)
+        bars = ax.bar(labels, values, color="#34d399", edgecolor="#059669")
+        ax.bar_label(bars, fmt="%.0f", padding=4, fontsize=8, color="#ecfdf5")
     ax.set_title("Crop-Wise Total Production (kg)", fontsize=12, fontweight="bold")
     ax.set_ylabel("Total Yield (kg)")
     ax.tick_params(axis="x", rotation=18)
-    ax.grid(axis="y", linestyle="--", alpha=0.35)
+    _style_dark_axes(fig, ax, grid_axis="y")
     fig.tight_layout()
-    fig.savefig(crop_chart, dpi=140)
+    fig.savefig(crop_chart, dpi=140, facecolor=fig.get_facecolor())
     plt.close(fig)
     paths["crop_chart"] = "charts/crop_yield_chart.png"
 
@@ -117,14 +132,14 @@ def _render_matplotlib_charts(data_manager) -> dict[str, str]:
         labels = [r["season"] for r in season_rows]
         values = [r["avg_yield_per_ha"] for r in season_rows]
         bars = ax.bar(
-            labels, values, color=["#40916c", "#d4a373", "#52b788"][: len(labels)]
+            labels, values, color=["#34d399", "#fbbf24", "#38bdf8"][: len(labels)]
         )
-        ax.bar_label(bars, fmt="%.0f", padding=3, fontsize=9)
+        ax.bar_label(bars, fmt="%.0f", padding=4, fontsize=9, color="#ecfdf5")
     ax.set_title("Season-Wise Average Yield (kg/ha)", fontsize=12, fontweight="bold")
     ax.set_ylabel("Avg Yield (kg / ha)")
-    ax.grid(axis="y", linestyle="--", alpha=0.35)
+    _style_dark_axes(fig, ax, grid_axis="y")
     fig.tight_layout()
-    fig.savefig(season_chart, dpi=140)
+    fig.savefig(season_chart, dpi=140, facecolor=fig.get_facecolor())
     plt.close(fig)
     paths["season_chart"] = "charts/season_production_chart.png"
 
@@ -135,15 +150,15 @@ def _render_matplotlib_charts(data_manager) -> dict[str, str]:
     if market_rows:
         labels = [r["market_name"] for r in market_rows]
         values = [r["avg_price_per_quintal"] for r in market_rows]
-        bars = ax.barh(labels[::-1], values[::-1], color="#bc6c25")
-        ax.bar_label(bars, fmt="%.0f", padding=3, fontsize=8)
+        bars = ax.barh(labels[::-1], values[::-1], color="#fbbf24", edgecolor="#d97706")
+        ax.bar_label(bars, fmt="%.0f", padding=4, fontsize=8, color="#ecfdf5")
     ax.set_title(
         "Market-Wise Average Price (INR / Quintal)", fontsize=12, fontweight="bold"
     )
     ax.set_xlabel("Avg Price (INR / Quintal)")
-    ax.grid(axis="x", linestyle="--", alpha=0.35)
+    _style_dark_axes(fig, ax, grid_axis="x")
     fig.tight_layout()
-    fig.savefig(market_chart, dpi=140)
+    fig.savefig(market_chart, dpi=140, facecolor=fig.get_facecolor())
     plt.close(fig)
     paths["market_chart"] = "charts/market_price_chart.png"
 

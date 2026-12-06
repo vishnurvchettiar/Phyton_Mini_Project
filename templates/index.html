@@ -1,44 +1,68 @@
 {% extends "base.html" %}
 {% block title %}Dashboard · Smart Agriculture System{% endblock %}
+{% block page_heading %}Command Center · Live Telemetry{% endblock %}
 
 {% block content %}
+<section class="hero-banner anim-card" style="--stagger: 0;">
+  <div>
+    <span class="pill">
+      <span class="beacon-dot" aria-hidden="true"></span>
+      {{ weather_feed.source }}
+    </span>
+    <h2>Seasonal Harvest &amp; Mandi Intelligence</h2>
+    <p class="hint" style="margin: 0;">Real-time production KPIs, dict/set/stack/queue inventory tracking, and automated 4-format persistence.</p>
+  </div>
+  <div class="btn-row" style="margin-top: 0;">
+    <a class="btn" href="{{ url_for('crops_page') }}">+ Log Harvest</a>
+    <a class="btn btn-accent" href="{{ url_for('market_page') }}">Mandi Scraper</a>
+  </div>
+</section>
+
 <section class="grid-kpi">
-  <div class="card">
+  <div class="card card-lift anim-card" style="--stagger: 1;">
     <div class="kpi-label">Registered Farmers</div>
-    <div class="kpi-value">{{ farmer_count }}</div>
+    <div class="kpi-value" data-count="{{ farmer_count }}">{{ farmer_count }}</div>
     <div class="hint">{{ land_count }} land parcels mapped</div>
   </div>
-  <div class="card">
+  <div class="card card-lift anim-card" style="--stagger: 2;">
     <div class="kpi-label">Total Production</div>
-    <div class="kpi-value">{{ kpis.total_production_kg }} kg</div>
+    <div class="kpi-value is-mint" data-count="{{ kpis.total_production_kg }}" data-suffix=" kg">{{ kpis.total_production_kg }} kg</div>
     <div class="hint">Across {{ kpis.total_area_ha }} hectares</div>
   </div>
-  <div class="card">
+  <div class="card card-lift anim-card" style="--stagger: 3;">
     <div class="kpi-label">Mean Yield (NumPy)</div>
-    <div class="kpi-value">{{ kpis.mean_yield_per_ha }} kg/ha</div>
+    <div class="kpi-value is-amber" data-count="{{ kpis.mean_yield_per_ha }}" data-suffix=" kg/ha">{{ kpis.mean_yield_per_ha }} kg/ha</div>
     <div class="hint">Top crop: {{ kpis.top_crop }}</div>
   </div>
-  <div class="card">
-    <div class="kpi-label">Active Markets</div>
-    <div class="kpi-value">{{ market_count }}</div>
+  <div class="card card-lift anim-card" style="--stagger: 4;">
+    <div class="kpi-label">Active Mandis</div>
+    <div class="kpi-value" data-count="{{ market_count }}">{{ market_count }}</div>
     <div class="hint">{{ crop_count }} crop varieties tracked</div>
   </div>
 </section>
 
 <section class="grid-2">
-  <div class="card">
-    <h2>Top Market Opportunities</h2>
+  <div class="card anim-card" style="--stagger: 5;">
+    <div class="card-header">
+      <h2>Top Market Opportunities</h2>
+      <span class="pill pill-amber">Best Mandi Rates</span>
+    </div>
     <div class="table-wrap">
       <table>
         <thead>
-          <tr><th>Crop</th><th>Best Market</th><th>Price (INR/Qtl)</th></tr>
+          <tr><th>Crop</th><th>Best Market</th><th>Strength</th><th>Price (INR/Qtl)</th></tr>
         </thead>
         <tbody>
           {% for rec in recommendations %}
             <tr>
               <td><span class="pill">{{ rec.crop_code }}</span> {{ rec.crop_name }}</td>
               <td>{{ rec.best_market }} ({{ rec.state }})</td>
-              <td><strong>₹{{ rec.best_price_per_quintal }}</strong></td>
+              <td>
+                <div class="telemetry-bar">
+                  <div class="telemetry-fill" data-bar-width="{{ [((rec.best_price_per_quintal / 5500) * 100) | round(0), 100] | min }}%"></div>
+                </div>
+              </td>
+              <td class="price-text">₹{{ rec.best_price_per_quintal }}</td>
             </tr>
           {% endfor %}
         </tbody>
@@ -50,24 +74,19 @@
     </div>
   </div>
 
-  <div class="card">
-    <h2>Live Weather Updates <span class="pill">{{ weather_feed.source }}</span></h2>
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr><th>District</th><th>Temp (°C)</th><th>Humidity</th><th>Rain (mm)</th></tr>
-        </thead>
-        <tbody>
-          {% for w in weather_feed.data %}
-            <tr>
-              <td>{{ w.district }}, {{ w.state }}</td>
-              <td>{{ w.temperature_c }} °C</td>
-              <td>{{ w.humidity_pct }}%</td>
-              <td>{{ w.rainfall_mm }} mm</td>
-            </tr>
-          {% endfor %}
-        </tbody>
-      </table>
+  <div class="card anim-card" style="--stagger: 6;">
+    <div class="card-header">
+      <h2>Live Weather Updates</h2>
+      <span class="pill">{{ weather_feed.source }}</span>
+    </div>
+    <div class="mini-grid">
+      {% for w in weather_feed.data %}
+        <div class="mini-tile">
+          <div style="font-weight: 700; font-size: 0.85rem;">{{ w.district }}, {{ w.state }}</div>
+          <div style="font-size: 1.2rem; font-weight: 800; color: var(--primary); margin: 0.15rem 0;">{{ w.temperature_c }} °C</div>
+          <div class="hint">{{ w.humidity_pct }}% RH · {{ w.rainfall_mm }} mm</div>
+        </div>
+      {% endfor %}
     </div>
     <div class="btn-row">
       <a class="btn" href="{{ url_for('weather_page') }}">Log Weather / Soil NPK</a>
@@ -76,37 +95,56 @@
 </section>
 
 <section class="grid-2">
-  <div class="card">
-    <h2>Inventory Data Structures Snapshot</h2>
-    <p class="hint">Uses <code>dict</code> (stock lookup), <code>set</code> (unique markets/crops), <code>list</code> (LIFO undo stack), and <code>deque</code> (FIFO dispatch queue).</p>
-    <ul>
-      <li><strong>Stock Dictionary (kg):</strong> {{ inventory.stock_by_crop }}</li>
-      <li><strong>Active Crop Codes (Set):</strong> {{ inventory.available_crop_codes | join(", ") }}</li>
-      <li><strong>Pending Dispatch Queue (FIFO):</strong> {{ inventory.dispatch_queue | length }} orders</li>
-      <li><strong>Recent Stack Entries (LIFO):</strong> {{ inventory.recent_stack | length }} logged</li>
-    </ul>
-    <a class="btn btn-outline" href="{{ url_for('crops_page') }}">Manage Inventory Stack &amp; Queue</a>
+  <div class="card anim-card" style="--stagger: 7;">
+    <div class="card-header">
+      <h2>Inventory Data Structures Snapshot</h2>
+      <span class="pill">Dict · Set · Stack · Queue</span>
+    </div>
+    <p class="hint">Tracks stock quantities with <code>dict</code>, unique entities with <code>set</code>, LIFO undo with <code>list</code>, and FIFO shipments with <code>deque</code>.</p>
+    <div class="stack-list">
+      <div class="stack-item">
+        <span><strong>Available Crop Codes (Set)</strong></span>
+        <span>{{ inventory.available_crop_codes | join(", ") }}</span>
+      </div>
+      <div class="stack-item">
+        <span><strong>Pending Dispatch Queue (FIFO)</strong></span>
+        <span class="pill pill-amber">{{ inventory.dispatch_queue | length }} orders</span>
+      </div>
+      <div class="stack-item">
+        <span><strong>Recent Stack Entries (LIFO)</strong></span>
+        <span class="pill">{{ inventory.recent_stack | length }} logged</span>
+      </div>
+    </div>
+    <div class="btn-row">
+      <a class="btn btn-outline" href="{{ url_for('crops_page') }}">Manage Inventory Stack &amp; Queue</a>
+    </div>
   </div>
 
-  <div class="card">
-    <h2>Agricultural Advisories (BS4 Extractor)</h2>
+  <div class="card anim-card" style="--stagger: 8;">
+    <div class="card-header">
+      <h2>Agricultural Advisories</h2>
+      <span class="pill">BS4 Extractor</span>
+    </div>
     {% for item in advisories %}
-      <div style="margin-bottom: 0.75rem;">
+      <div class="advisory-item">
         <span class="pill">{{ item.season }}</span>
-        <strong>{{ item.title }}</strong>
-        <p class="hint" style="margin: 0.2rem 0 0; font-size: 0.86rem;">{{ item.summary }}</p>
+        <strong style="margin-left: 0.4rem;">{{ item.title }}</strong>
+        <p class="hint" style="margin: 0.3rem 0 0;">{{ item.summary }}</p>
       </div>
     {% endfor %}
   </div>
 </section>
 
-<section class="card">
-  <h2>Download Stored Records (All 4 Formats)</h2>
+<section class="card anim-card" style="--stagger: 9;">
+  <div class="card-header">
+    <h2>Download Stored Records (All 4 Formats)</h2>
+    <span class="pill">Synchronized Persistence</span>
+  </div>
   <p class="hint">Every write syncs CSV, JSON, plain-text ledger, and binary (Pickle + Struct) files simultaneously.</p>
   <div class="btn-row">
     <a class="btn" href="{{ url_for('download_format', fmt='csv') }}">Download CSV Bundle (.zip)</a>
-    <a class="btn" href="{{ url_for('download_format', fmt='json') }}">Download JSON</a>
-    <a class="btn" href="{{ url_for('download_format', fmt='txt') }}">Download Text Ledger (.txt)</a>
+    <a class="btn btn-outline" href="{{ url_for('download_format', fmt='json') }}">Download JSON</a>
+    <a class="btn btn-outline" href="{{ url_for('download_format', fmt='txt') }}">Download Text Ledger (.txt)</a>
     <a class="btn btn-accent" href="{{ url_for('download_format', fmt='bin') }}">Download Binary Struct (.bin)</a>
     <a class="btn btn-outline" href="{{ url_for('download_format', fmt='pickle') }}">Download Pickle (.pkl)</a>
   </div>

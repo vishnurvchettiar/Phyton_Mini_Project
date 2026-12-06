@@ -3,6 +3,8 @@
 import io
 import os
 import zipfile
+from functools import wraps
+from types import SimpleNamespace
 
 from flask import (
     Flask,
@@ -12,6 +14,7 @@ from flask import (
     render_template,
     request,
     send_file,
+    session,
     url_for,
 )
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -36,47 +39,388 @@ from validators import ValidationError
 app = Flask(__name__)
 app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 app.secret_key = os.environ.get("SECRET_KEY", "smart-agri-group6-dev-key")
+app.config.update(
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=os.getenv("RENDER") == "true",
+)
+if os.getenv("RENDER") == "true":
+    if len(os.getenv("SECRET_KEY", "")) < 32:
+        raise RuntimeError("Set SECRET_KEY to a unique value of at least 32 characters in Render.")
+    if len(os.getenv("ADMIN_PASSWORD", "")) < 16:
+        raise RuntimeError("Set ADMIN_PASSWORD to a unique value of at least 16 characters in Render.")
 
 data_manager = AgriDataManager()
 if not config.STRUCT_MARKET_FILE.exists() or not config.PICKLE_DATA_FILE.exists():
     data_manager.sync_all_formats()
 
 
-@app.route("/")
-def index():
-    """Overview dashboard showing KPIs, inventory structures, weather, and advisories."""
+def _current_user() -> dict | None:
+    user = session.get("user")
+    return user if isinstance(user, dict) else None
+
+
+def _require_login_page(fn):
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        if not _current_user():
+            return redirect(url_for("login_page"))
+        return fn(*args, **kwargs)
+
+    return wrapper
+
+
+def _require_admin_page(fn):
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        user = _current_user()
+        if not user:
+            return redirect(url_for("login_page"))
+        if user.get("role") != "admin":
+            return (
+                jsonify(
+                    {
+                        "error": "Forbidden: Admin privileges required.",
+                        "redirect": "/dashboard",
+                    }
+                ),
+                403,
+            )
+        return fn(*args, **kwargs)
+
+    return wrapper
+
+
+def _require_login_api(fn):
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        if not _current_user():
+            return jsonify({"ok": False, "error": "Authentication required."}), 401
+        return fn(*args, **kwargs)
+
+    return wrapper
+
+
+def _require_admin_api(fn):
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        user = _current_user()
+        if not user:
+            return jsonify({"ok": False, "error": "Authentication required."}), 401
+        if user.get("role") != "admin":
+            return jsonify({"ok": False, "error": "Admin access required."}), 403
+        return fn(*args, **kwargs)
+
+    return wrapper
+
+
+def _client_owns_farmer(farmer_id: str) -> bool:
+    user = _current_user()
+    return bool(
+        user
+        and (
+            user.get("role") == "admin"
+            or (user.get("farmer_id") and user.get("farmer_id") == farmer_id.strip().upper())
+        )
+    )
+
+
+def _build_public_payload(initial_path: str = "/") -> dict:
+    """Return safe public website payload without exposing private client/admin dashboards."""
     yield_summary = analyze_crop_yields(data_manager.cultivations, data_manager.crops)
     market_summary = analyze_market_prices(data_manager.market_prices)
     weather_feed = fetch_live_weather(force_refresh=False)
     advisories = fetch_agri_advisories()
-    return render_template(
-        "index.html",
-        kpis=yield_summary["kpis"],
-        farmer_count=len(data_manager.farmers),
-        land_count=len(data_manager.lands),
-        crop_count=len(data_manager.crops),
-        market_count=len(data_manager.inventory.active_markets),
-        inventory=data_manager.inventory.snapshot(),
-        recommendations=market_summary["recommendations"][:5],
-        weather_feed=weather_feed,
-        advisories=advisories["data"],
+
+    return {
+        "user": None,
+        "initial_path": initial_path,
+        "kpis": yield_summary["kpis"],
+        "counts": {
+            "farmers": len(data_manager.farmers),
+            "lands": len(data_manager.lands),
+            "crops": len(data_manager.crops),
+            "active_markets": len(data_manager.inventory.active_markets),
+        },
+        "crops": [c.to_dict() for c in data_manager.crops],
+        "recommendations": market_summary["recommendations"],
+        "weather_feed": weather_feed,
+        "advisories": advisories["data"],
+    }
+
+
+def _build_bootstrap_payload(
+    include_charts: bool = False, initial_path: str = "/"
+) -> dict:
+    """Assemble role-appropriate data for Public Website, Client Dashboard, or Admin Dashboard."""
+    user = _current_user()
+    if not user:
+        return _build_public_payload(initial_path=initial_path)
+
+    yield_summary = analyze_crop_yields(data_manager.cultivations, data_manager.crops)
+    weather_stats = analyze_weather_and_soil(data_manager.weather_soil)
+    correlation = correlate_weather_with_yield(
+        data_manager.cultivations, data_manager.weather_soil
     )
+    market_summary = analyze_market_prices(data_manager.market_prices)
+    weather_feed = fetch_live_weather(force_refresh=False)
+    advisories = fetch_agri_advisories()
+    charts = (
+        generate_matplotlib_charts(data_manager)
+        if include_charts
+        else {
+            "crop_chart": "charts/crop_yield_chart.png",
+            "season_chart": "charts/season_production_chart.png",
+            "market_chart": "charts/market_price_chart.png",
+        }
+    )
+
+    payload = {
+        "user": user,
+        "initial_path": initial_path,
+        "kpis": yield_summary["kpis"],
+        "counts": {
+            "farmers": len(data_manager.farmers),
+            "lands": len(data_manager.lands),
+            "crops": len(data_manager.crops),
+            "cultivations": len(data_manager.cultivations),
+            "weather_soil": len(data_manager.weather_soil),
+            "market_prices": len(data_manager.market_prices),
+            "active_markets": len(data_manager.inventory.active_markets),
+            "pending_dispatches": len(data_manager.inventory.dispatch_queue),
+            "pending_approvals": sum(
+                1
+                for item in data_manager.client_activity
+                if item.get("status") == "Pending"
+            ),
+        },
+        "farmers": [f.to_dict() for f in data_manager.farmers],
+        "lands": [land.to_dict() for land in data_manager.lands],
+        "crops": [c.to_dict() for c in data_manager.crops],
+        "cultivations": [
+            {**c.to_dict(), "yield_per_hectare_kg": c.yield_per_hectare_kg}
+            for c in data_manager.cultivations
+        ],
+        "weather_soil": [w.to_dict() for w in data_manager.weather_soil],
+        "market_prices": [m.to_dict() for m in data_manager.market_prices],
+        "inventory": data_manager.inventory.snapshot(),
+        "recommendations": market_summary["recommendations"],
+        "weather_feed": weather_feed,
+        "advisories": advisories["data"],
+        "analytics": {
+            "yield_data": yield_summary,
+            "weather_data": weather_stats,
+            "correlation": correlation,
+            "market_data": market_summary,
+        },
+        "reports": {
+            "crop_report": build_crop_wise_report(data_manager),
+            "season_report": build_season_wise_report(data_manager),
+            "market_report": build_market_wise_report(data_manager),
+            "binary_preview": data_manager.read_binary_market_preview()[:8],
+            "charts": charts,
+        },
+    }
+
+    if user.get("role") == "admin":
+        payload["dispatches"] = data_manager.dispatch_orders
+        payload["client_activity"] = data_manager.client_activity
+        payload["users"] = data_manager.list_user_summaries()
+        payload["storage_status"] = [
+            {"format": "CSV Tables", "path": "data/*.csv", "status": "Synced"},
+            {
+                "format": "JSON Snapshot",
+                "path": "data/agri_records.json",
+                "status": "Synced",
+            },
+            {
+                "format": "Plain-Text Ledger",
+                "path": "data/agri_summary.txt",
+                "status": "Synced",
+            },
+            {
+                "format": "Binary (Pickle + Struct)",
+                "path": "data/market_records.bin",
+                "status": "Synced",
+            },
+        ]
+    else:
+        farmer_id = user.get("farmer_id", "")
+        own_farmers = [item for item in data_manager.farmers if item.farmer_id == farmer_id]
+        own_lands = [item for item in data_manager.lands if item.farmer_id == farmer_id]
+        own_cultivations = [
+            item for item in data_manager.cultivations if item.farmer_id == farmer_id
+        ]
+        own_districts = {item.district.casefold() for item in own_farmers}
+        own_weather = [
+            item
+            for item in data_manager.weather_soil
+            if item.district.casefold() in own_districts
+        ]
+        own_yield_summary = analyze_crop_yields(own_cultivations, data_manager.crops)
+        own_inventory = SimpleNamespace(
+            stock_by_crop={
+                code: max(0.0, sum(
+                    float(item.yield_kg)
+                    for item in own_cultivations
+                    if item.crop_code == code
+                ) - sum(
+                    float(order.get("quantity_kg", 0))
+                    for order in data_manager.dispatch_orders
+                    if order.get("owner_id") == user["user_id"]
+                    and order.get("status") in {"Pending", "Approved", "Dispatched"}
+                    and order.get("crop_code") == code
+                ))
+                for code in {item.crop_code for item in own_cultivations}
+            }
+        )
+        own_report_manager = SimpleNamespace(
+            cultivations=own_cultivations,
+            crops=data_manager.crops,
+            weather_soil=own_weather,
+            market_prices=data_manager.market_prices,
+            inventory=own_inventory,
+        )
+        payload["farmers"] = [item.to_dict() for item in own_farmers]
+        payload["lands"] = [item.to_dict() for item in own_lands]
+        payload["cultivations"] = [
+            {**item.to_dict(), "yield_per_hectare_kg": item.yield_per_hectare_kg}
+            for item in own_cultivations
+        ]
+        payload["weather_soil"] = [item.to_dict() for item in own_weather]
+        payload["kpis"] = own_yield_summary["kpis"]
+        payload["analytics"]["yield_data"] = own_yield_summary
+        payload["analytics"]["weather_data"] = analyze_weather_and_soil(own_weather)
+        payload["analytics"]["correlation"] = correlate_weather_with_yield(
+            own_cultivations, own_weather
+        )
+        payload["reports"]["crop_report"] = build_crop_wise_report(own_report_manager)
+        payload["reports"]["season_report"] = build_season_wise_report(own_report_manager)
+        if include_charts:
+            payload["reports"]["charts"] = generate_matplotlib_charts(own_report_manager)
+        payload["counts"].update(
+            farmers=len(own_farmers),
+            lands=len(own_lands),
+            cultivations=len(own_cultivations),
+            weather_soil=len(own_weather),
+            pending_dispatches=sum(
+                item.get("owner_id") == user["user_id"]
+                and item.get("status") in {"Pending", "Approved"}
+                for item in data_manager.dispatch_orders
+            ),
+        )
+        payload["dispatches"] = [
+            item
+            for item in data_manager.dispatch_orders
+            if item.get("owner_id") == user["user_id"]
+        ]
+        payload["inventory"]["stock_by_crop"] = own_inventory.stock_by_crop
+        payload["inventory"]["available_crop_codes"] = sorted(
+            code for code, quantity in own_inventory.stock_by_crop.items() if quantity > 0
+        )
+        own_order_ids = {item["order_id"] for item in payload["dispatches"]}
+        payload["inventory"]["dispatch_queue"] = [
+            item
+            for item in payload["inventory"]["dispatch_queue"]
+            if item.get("order_id") in own_order_ids
+        ]
+        payload["inventory"]["recent_stack"] = []
+
+    return payload
+
+
+def _render_spa(include_charts: bool = False):
+    payload = _build_bootstrap_payload(
+        include_charts=include_charts, initial_path=request.path
+    )
+    return render_template("react_app.html", initial_state=payload)
+
+
+@app.route("/")
+def index():
+    """Proper public landing website (no dashboards exposed prior to login)."""
+    return _render_spa()
+
+
+@app.route("/login")
+def login_page():
+    """Dedicated sign-in page."""
+    user = _current_user()
+    if user:
+        return redirect(
+            url_for("admin_page" if user.get("role") == "admin" else "client_dashboard")
+        )
+    return _render_spa()
+
+
+@app.route("/register")
+def register_page():
+    """Dedicated client registration page."""
+    user = _current_user()
+    if user:
+        return redirect(
+            url_for("admin_page" if user.get("role") == "admin" else "client_dashboard")
+        )
+    return _render_spa()
+
+
+@app.route("/dashboard")
+@_require_login_page
+def client_dashboard():
+    """Authenticated client dashboard."""
+    return _render_spa()
+
+
+@app.route("/admin")
+@_require_admin_page
+def admin_page():
+    """Authenticated Admin dashboard showing all system datasets and client-side activity."""
+    return _render_spa(include_charts=True)
 
 
 @app.route("/farmers", methods=["GET", "POST"])
+@_require_login_page
 def farmers_page():
     """Manage farmer profiles and agricultural land parcels."""
     if request.method == "POST":
         action = request.form.get("action", "add_farmer")
         try:
             if action == "add_farmer":
-                farmer = data_manager.add_farmer(request.form.to_dict())
+                form_data = request.form.to_dict()
+                current_user = _current_user()
+                if (
+                    current_user["role"] == "client"
+                    and current_user.get("farmer_id")
+                    and not _client_owns_farmer(form_data.get("farmer_id", ""))
+                ):
+                    flash("This account can only manage its linked farmer profile.", "error")
+                    return redirect(url_for("farmers_page"))
+                farmer = data_manager.add_farmer(form_data)
+                if current_user["role"] == "client" and not current_user.get("farmer_id"):
+                    session["user"] = data_manager.link_user_to_farmer(
+                        current_user["user_id"], farmer.farmer_id
+                    )
+                data_manager.log_activity(
+                    f"{farmer.name} ({farmer.farmer_id})",
+                    f"Registered farmer profile from {farmer.district}, {farmer.state}",
+                    category="Farmer",
+                    status="Synced",
+                )
                 flash(
                     f"Farmer {farmer.farmer_id} ({farmer.name}) saved across all 4 formats.",
                     "success",
                 )
             elif action == "add_land":
+                if not _client_owns_farmer(request.form.get("farmer_id", "")):
+                    flash("This account can only manage its linked farmer profile.", "error")
+                    return redirect(url_for("farmers_page"))
                 land = data_manager.add_land(request.form.to_dict())
+                data_manager.log_activity(
+                    f"Farmer {land.farmer_id}",
+                    f"Mapped land parcel {land.land_id} ({land.area_hectares} ha, {land.soil_type})",
+                    category="Land",
+                    status="Synced",
+                )
                 flash(
                     f"Land parcel {land.land_id} linked to {land.farmer_id}.", "success"
                 )
@@ -84,14 +428,11 @@ def farmers_page():
             flash(f"Validation failed: {exc}", "error")
         return redirect(url_for("farmers_page"))
 
-    return render_template(
-        "farmers.html",
-        farmers=data_manager.farmers,
-        lands=data_manager.lands,
-    )
+    return _render_spa()
 
 
 @app.route("/crops", methods=["GET", "POST"])
+@_require_login_page
 def crops_page():
     """Manage crop catalog, cultivation records, and inventory stack/queue."""
     if request.method == "POST":
@@ -99,22 +440,28 @@ def crops_page():
         try:
             if action == "add_crop":
                 crop = data_manager.add_crop(request.form.to_dict())
+                data_manager.log_activity(
+                    _current_user()["name"],
+                    f"Added crop {crop.crop_code} ({crop.crop_name})",
+                    category="Crop",
+                    status="Synced",
+                )
                 flash(f"Crop {crop.crop_code} ({crop.crop_name}) added.", "success")
             elif action == "add_cultivation":
+                if not _client_owns_farmer(request.form.get("farmer_id", "")):
+                    flash("This account can only manage its linked farmer profile.", "error")
+                    return redirect(url_for("crops_page"))
                 rec = data_manager.add_cultivation(request.form.to_dict())
+                data_manager.log_activity(
+                    f"Farmer {rec.farmer_id}",
+                    f"Logged {rec.record_id} ({rec.yield_kg} kg {rec.crop_code})",
+                    category="Cultivation",
+                    status="Synced",
+                )
                 flash(
                     f"Cultivation {rec.record_id} recorded & added {rec.yield_kg} kg to inventory.",
                     "success",
                 )
-            elif action == "undo_stock":
-                reverted = data_manager.inventory.undo_last_transaction()
-                if reverted:
-                    flash(
-                        f"Undo stack popped: {reverted['action']} {reverted['quantity_kg']} kg of {reverted['crop_code']}.",
-                        "info",
-                    )
-                else:
-                    flash("Transaction stack is empty.", "info")
             elif action == "enqueue_dispatch":
                 order = data_manager.inventory.enqueue_dispatch(
                     order_id=request.form.get("order_id", ""),
@@ -122,60 +469,57 @@ def crops_page():
                     market_name=request.form.get("market_name", ""),
                     quantity_kg=float(request.form.get("quantity_kg", 0)),
                 )
+                data_manager.log_activity(
+                    _current_user()["name"],
+                    f"Booked {order.order_id}: {order.quantity_kg} kg {order.crop_code} -> {order.market_name}",
+                    category="Booking",
+                    status="Pending",
+                )
                 flash(
                     f"Queued dispatch {order.order_id} ({order.quantity_kg} kg -> {order.market_name}).",
                     "success",
                 )
-            elif action == "process_dispatch":
-                processed = data_manager.inventory.process_next_dispatch()
-                if processed:
-                    flash(
-                        f"Dispatched {processed.order_id}: {processed.quantity_kg} kg to {processed.market_name}.",
-                        "success",
-                    )
-                else:
-                    flash("Dispatch FIFO queue is empty.", "info")
         except (ValidationError, ValueError) as exc:
             flash(f"Action failed: {exc}", "error")
         return redirect(url_for("crops_page"))
 
-    return render_template(
-        "crops.html",
-        crops=data_manager.crops,
-        cultivations=data_manager.cultivations,
-        farmers=data_manager.farmers,
-        lands=data_manager.lands,
-        inventory=data_manager.inventory.snapshot(),
-    )
+    return _render_spa()
 
 
 @app.route("/weather", methods=["GET", "POST"])
+@_require_login_page
 def weather_page():
     """Record rainfall, temperature, and soil NPK/pH telemetry plus live weather feed."""
     if request.method == "POST":
         action = request.form.get("action", "add_weather")
         if action == "refresh_live":
             feed = fetch_live_weather(force_refresh=True)
+            data_manager.log_activity(
+                _current_user()["name"],
+                f"Refreshed live Open-Meteo telemetry ({feed['source']})",
+                category="Weather",
+                status="Active",
+            )
             flash(f"Weather feed refreshed from source: {feed['source']}.", "info")
             return redirect(url_for("weather_page"))
         try:
             obs = data_manager.add_weather_soil(request.form.to_dict())
+            data_manager.log_activity(
+                f"Station {obs.district}",
+                f"Recorded {obs.observation_id} (pH {obs.soil_ph}, {obs.rainfall_mm} mm)",
+                category="Weather",
+                status="Synced",
+            )
             flash(f"Observation {obs.observation_id} saved.", "success")
         except ValidationError as exc:
             flash(f"Validation failed: {exc}", "error")
         return redirect(url_for("weather_page"))
 
-    weather_feed = fetch_live_weather(force_refresh=False)
-    weather_stats = analyze_weather_and_soil(data_manager.weather_soil)
-    return render_template(
-        "weather.html",
-        records=data_manager.weather_soil,
-        weather_feed=weather_feed,
-        weather_stats=weather_stats,
-    )
+    return _render_spa()
 
 
 @app.route("/market-prices", methods=["GET", "POST"])
+@_require_login_page
 def market_page():
     """Maintain market price records and run permitted web extraction."""
     if request.method == "POST":
@@ -203,6 +547,12 @@ def market_page():
                 except ValidationError:
                     rejected += 1
 
+            data_manager.log_activity(
+                _current_user()["name"],
+                f"Extracted {len(scraped['data'])} prices from {scraped['source']} ({added} new)",
+                category="Market",
+                status="Synced" if added else "Warning",
+            )
             if scraped.get("fallback"):
                 flash(
                     f"{scraped['message']} Imported {added} sample-feed records instead. "
@@ -230,59 +580,37 @@ def market_page():
 
         try:
             price = data_manager.add_market_price(request.form.to_dict())
+            data_manager.log_activity(
+                _current_user()["name"],
+                f"Recorded {price.price_id}: {price.crop_code} @ ₹{price.price_per_quintal} ({price.market_name})",
+                category="Market",
+                status="Synced",
+            )
             flash(f"Market price {price.price_id} recorded.", "success")
         except ValidationError as exc:
             flash(f"Validation failed: {exc}", "error")
         return redirect(url_for("market_page"))
 
-    market_analysis = analyze_market_prices(data_manager.market_prices)
-    return render_template(
-        "market.html",
-        prices=data_manager.market_prices,
-        crops=data_manager.crops,
-        recommendations=market_analysis["recommendations"],
-    )
+    return _render_spa()
 
 
 @app.route("/analysis")
+@_require_login_page
 def analysis_page():
     """Display NumPy & Pandas yield, weather correlation, and market spread analytics."""
-    yield_data = analyze_crop_yields(data_manager.cultivations, data_manager.crops)
-    weather_data = analyze_weather_and_soil(data_manager.weather_soil)
-    correlation = correlate_weather_with_yield(
-        data_manager.cultivations, data_manager.weather_soil
-    )
-    market_data = analyze_market_prices(data_manager.market_prices)
-    return render_template(
-        "analysis.html",
-        yield_data=yield_data,
-        weather_data=weather_data,
-        correlation=correlation,
-        market_data=market_data,
-    )
+    return _render_spa()
 
 
 @app.route("/reports")
 @app.route("/reports/<report_type>")
+@_require_login_page
 def reports_page(report_type: str = "all"):
     """Display crop-wise, season-wise, and market-wise reports with Matplotlib charts."""
-    charts = generate_matplotlib_charts(data_manager)
-    crop_report = build_crop_wise_report(data_manager)
-    season_report = build_season_wise_report(data_manager)
-    market_report = build_market_wise_report(data_manager)
-    binary_preview = data_manager.read_binary_market_preview()[:6]
-    return render_template(
-        "reports.html",
-        active_tab=report_type,
-        charts=charts,
-        crop_report=crop_report,
-        season_report=season_report,
-        market_report=market_report,
-        binary_preview=binary_preview,
-    )
+    return _render_spa(include_charts=True)
 
 
 @app.route("/download/<fmt>")
+@_require_login_page
 def download_format(fmt: str):
     """Download stored agricultural records in CSV, JSON, TXT, Pickle, or Struct Binary format."""
     data_manager.sync_all_formats()
@@ -319,13 +647,20 @@ def download_format(fmt: str):
 
 @app.route("/api/summary")
 def api_summary():
-    """JSON API summary endpoint for programmatic verification."""
+    """Public JSON health & summary endpoint for Render health checks."""
     return jsonify(
         {
             "kpis": analyze_crop_yields(data_manager.cultivations, data_manager.crops)[
                 "kpis"
             ],
-            "inventory": data_manager.inventory.snapshot(),
+            "inventory": {
+                "available_crop_count": len(data_manager.inventory.available_crop_codes),
+                "active_market_count": len(data_manager.inventory.active_markets),
+                "pending_dispatch_count": sum(
+                    item.get("status") in {"Pending", "Approved"}
+                    for item in data_manager.dispatch_orders
+                ),
+            },
             "counts": {
                 "farmers": len(data_manager.farmers),
                 "lands": len(data_manager.lands),
@@ -334,6 +669,441 @@ def api_summary():
                 "weather_soil": len(data_manager.weather_soil),
                 "market_prices": len(data_manager.market_prices),
             },
+        }
+    )
+
+
+# ---------------- Authentication Endpoints ----------------
+
+
+@app.route("/api/auth/me")
+def api_auth_me():
+    return jsonify({"user": _current_user()})
+
+
+@app.route("/api/auth/login", methods=["POST"])
+def api_auth_login():
+    payload = request.get_json(silent=True) or {}
+    identifier = str(payload.get("identifier", "")).strip()
+    password = str(payload.get("password", ""))
+
+    user = data_manager.authenticate_user(identifier, password)
+    if not user:
+        return (
+            jsonify({"ok": False, "error": "Invalid email/username or password."}),
+            401,
+        )
+
+    session.clear()
+    session["user"] = user
+    if user["role"] == "client":
+        data_manager.log_activity(
+            f"{user['name']} ({user['user_id']})",
+            "Signed into Client Dashboard",
+            category="Auth",
+            status="Active",
+        )
+        redirect_to = "/dashboard"
+        include_charts = False
+    else:
+        redirect_to = "/admin"
+        include_charts = True
+
+    return jsonify(
+        {
+            "ok": True,
+            "user": user,
+            "redirect_to": redirect_to,
+            "message": f"Welcome back, {user['name']}!",
+            "state": _build_bootstrap_payload(
+                include_charts=include_charts, initial_path=redirect_to
+            ),
+        }
+    )
+
+
+@app.route("/api/auth/register", methods=["POST"])
+def api_auth_register():
+    payload = request.get_json(silent=True) or {}
+    try:
+        user = data_manager.register_client_user(
+            name=str(payload.get("name", "")),
+            email=str(payload.get("email", "")),
+            password=str(payload.get("password", "")),
+            farmer_id=str(payload.get("farmer_id", "")),
+        )
+    except ValidationError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+
+    session.clear()
+    session["user"] = user
+    data_manager.log_activity(
+        f"{user['name']} ({user['user_id']})",
+        f"Created new client account ({user['email']})",
+        category="Auth",
+        status="Active",
+    )
+    return jsonify(
+        {
+            "ok": True,
+            "user": user,
+            "redirect_to": "/dashboard",
+            "message": f"Account created for {user['name']}!",
+            "state": _build_bootstrap_payload(initial_path="/dashboard"),
+        }
+    )
+
+
+@app.route("/api/auth/logout", methods=["POST"])
+def api_auth_logout():
+    user = _current_user()
+    if user and user.get("role") == "client":
+        data_manager.log_activity(
+            f"{user['name']} ({user['user_id']})",
+            "Signed out of Client Dashboard",
+            category="Auth",
+            status="Synced",
+        )
+    session.pop("user", None)
+    return jsonify(
+        {
+            "ok": True,
+            "redirect_to": "/",
+            "message": "Signed out safely.",
+            "state": _build_public_payload(initial_path="/"),
+        }
+    )
+
+
+# ---------------- Bootstrap & Protected CRUD APIs ----------------
+
+
+@app.route("/api/bootstrap")
+def api_bootstrap():
+    """Role-aware bootstrap snapshot for React."""
+    include_charts = request.args.get("charts", "0") == "1"
+    return jsonify(_build_bootstrap_payload(include_charts=include_charts))
+
+
+@app.route("/api/farmers", methods=["POST"])
+@_require_login_api
+def api_add_farmer():
+    payload = request.get_json(silent=True) or {}
+    user = _current_user()
+    farmer_id = str(payload.get("farmer_id", "")).strip().upper()
+    if (
+        user["role"] == "client"
+        and user.get("farmer_id")
+        and not _client_owns_farmer(farmer_id)
+    ):
+        return jsonify({"ok": False, "error": "This account can only manage its linked farmer profile."}), 403
+    try:
+        farmer = data_manager.add_farmer(payload)
+        if user["role"] == "client" and not user.get("farmer_id"):
+            session["user"] = data_manager.link_user_to_farmer(user["user_id"], farmer.farmer_id)
+        data_manager.log_activity(
+            f"{farmer.name} ({farmer.farmer_id})",
+            f"Registered farmer profile from {farmer.district}, {farmer.state}",
+            category="Farmer",
+            status="Synced",
+        )
+        return jsonify(
+            {
+                "ok": True,
+                "message": f"Farmer {farmer.farmer_id} ({farmer.name}) saved across all 4 formats.",
+                "state": _build_bootstrap_payload(),
+            }
+        )
+    except ValidationError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+
+
+@app.route("/api/lands", methods=["POST"])
+@_require_login_api
+def api_add_land():
+    payload = request.get_json(silent=True) or {}
+    if not _client_owns_farmer(str(payload.get("farmer_id", ""))):
+        return jsonify({"ok": False, "error": "This account can only manage its linked farmer profile."}), 403
+    try:
+        land = data_manager.add_land(payload)
+        data_manager.log_activity(
+            f"Farmer {land.farmer_id}",
+            f"Mapped land parcel {land.land_id} ({land.area_hectares} ha, {land.soil_type})",
+            category="Land",
+            status="Synced",
+        )
+        return jsonify(
+            {
+                "ok": True,
+                "message": f"Land parcel {land.land_id} linked to {land.farmer_id}.",
+                "state": _build_bootstrap_payload(),
+            }
+        )
+    except ValidationError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+
+
+@app.route("/api/crops", methods=["POST"])
+@_require_login_api
+def api_add_crop():
+    payload = request.get_json(silent=True) or {}
+    try:
+        crop = data_manager.add_crop(payload)
+        data_manager.log_activity(
+            _current_user()["name"],
+            f"Added crop {crop.crop_code} ({crop.crop_name})",
+            category="Crop",
+            status="Synced",
+        )
+        return jsonify(
+            {
+                "ok": True,
+                "message": f"Crop {crop.crop_code} ({crop.crop_name}) added.",
+                "state": _build_bootstrap_payload(),
+            }
+        )
+    except ValidationError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+
+
+@app.route("/api/cultivations", methods=["POST"])
+@_require_login_api
+def api_add_cultivation():
+    payload = request.get_json(silent=True) or {}
+    if not _client_owns_farmer(str(payload.get("farmer_id", ""))):
+        return jsonify({"ok": False, "error": "This account can only manage its linked farmer profile."}), 403
+    try:
+        rec = data_manager.add_cultivation(payload)
+        data_manager.log_activity(
+            f"Farmer {rec.farmer_id}",
+            f"Logged {rec.record_id}: {rec.yield_kg} kg {rec.crop_code}",
+            category="Cultivation",
+            status="Synced",
+        )
+        return jsonify(
+            {
+                "ok": True,
+                "message": f"Cultivation {rec.record_id} recorded & added {rec.yield_kg} kg to inventory.",
+                "state": _build_bootstrap_payload(),
+            }
+        )
+    except ValidationError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+
+
+@app.route("/api/weather", methods=["POST"])
+@_require_login_api
+def api_add_weather():
+    payload = request.get_json(silent=True) or {}
+    try:
+        obs = data_manager.add_weather_soil(payload)
+        data_manager.log_activity(
+            f"Station {obs.district}",
+            f"Recorded {obs.observation_id} (pH {obs.soil_ph}, {obs.rainfall_mm} mm)",
+            category="Weather",
+            status="Synced",
+        )
+        return jsonify(
+            {
+                "ok": True,
+                "message": f"Observation {obs.observation_id} saved.",
+                "state": _build_bootstrap_payload(),
+            }
+        )
+    except ValidationError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+
+
+@app.route("/api/weather/refresh", methods=["POST"])
+@_require_login_api
+def api_refresh_weather():
+    feed = fetch_live_weather(force_refresh=True)
+    data_manager.log_activity(
+        _current_user()["name"],
+        f"Refreshed Open-Meteo telemetry ({feed['source']})",
+        category="Weather",
+        status="Active",
+    )
+    return jsonify(
+        {
+            "ok": True,
+            "message": f"Weather feed refreshed from source: {feed['source']}.",
+            "state": _build_bootstrap_payload(),
+        }
+    )
+
+
+@app.route("/api/market-prices", methods=["POST"])
+@_require_login_api
+def api_add_market_price():
+    payload = request.get_json(silent=True) or {}
+    try:
+        price = data_manager.add_market_price(payload)
+        data_manager.log_activity(
+            _current_user()["name"],
+            f"Recorded {price.price_id}: {price.crop_code} @ ₹{price.price_per_quintal} ({price.market_name})",
+            category="Market",
+            status="Synced",
+        )
+        return jsonify(
+            {
+                "ok": True,
+                "message": f"Market price {price.price_id} recorded.",
+                "state": _build_bootstrap_payload(),
+            }
+        )
+    except ValidationError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+
+
+@app.route("/api/market-prices/scrape", methods=["POST"])
+@_require_login_api
+def api_scrape_market_prices():
+    payload = request.get_json(silent=True) or {}
+    custom_url = str(payload.get("source_url", "")).strip() or None
+    scraped = fetch_market_prices(source_url=custom_url, force_refresh=True)
+    added = 0
+    for item in scraped["data"]:
+        try:
+            data_manager.add_market_price(item)
+            added += 1
+        except ValidationError:
+            continue
+    data_manager.log_activity(
+        _current_user()["name"],
+        f"Extracted {len(scraped['data'])} prices from {scraped['source']} ({added} new)",
+        category="Market",
+        status="Synced",
+    )
+    return jsonify(
+        {
+            "ok": True,
+            "message": f"Extracted {len(scraped['data'])} prices from '{scraped['source']}' ({added} new added).",
+            "state": _build_bootstrap_payload(),
+        }
+    )
+
+
+@app.route("/api/inventory/dispatch", methods=["POST"])
+@_require_login_api
+def api_enqueue_dispatch():
+    payload = request.get_json(silent=True) or {}
+    try:
+        owner = _current_user()
+        order = data_manager.enqueue_dispatch(
+            order_id=str(payload.get("order_id", "")),
+            crop_code=str(payload.get("crop_code", "")),
+            market_name=str(payload.get("market_name", "")),
+            quantity_kg=float(payload.get("quantity_kg", 0)),
+            owner=owner,
+        )
+        data_manager.log_activity(
+            owner["name"],
+            f"Booked dispatch {order.order_id}: {order.quantity_kg} kg {order.crop_code} -> {order.market_name}",
+            category="Booking",
+            status="Pending",
+            metadata={"order_id": order.order_id, "owner_id": owner["user_id"]},
+        )
+        return jsonify(
+            {
+                "ok": True,
+                "message": f"Queued dispatch {order.order_id} ({order.quantity_kg} kg -> {order.market_name}).",
+                "state": _build_bootstrap_payload(),
+            }
+        )
+    except (ValidationError, ValueError) as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+
+
+@app.route("/api/inventory/process-dispatch", methods=["POST"])
+@_require_admin_api
+def api_process_dispatch():
+    try:
+        processed = data_manager.process_next_dispatch()
+        if not processed:
+            return jsonify(
+                {
+                    "ok": True,
+                    "message": "Dispatch FIFO queue is empty.",
+                    "state": _build_bootstrap_payload(include_charts=True),
+                }
+            )
+        data_manager.log_activity(
+            "Admin Dispatch",
+            f"Dispatched {processed.order_id}: {processed.quantity_kg} kg -> {processed.market_name}",
+            category="Booking",
+            status="Approved",
+        )
+        return jsonify(
+            {
+                "ok": True,
+                "message": f"Dispatched {processed.order_id}: {processed.quantity_kg} kg to {processed.market_name}.",
+                "state": _build_bootstrap_payload(include_charts=True),
+            }
+        )
+    except ValueError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 409
+
+
+@app.route("/api/inventory/undo", methods=["POST"])
+@_require_admin_api
+def api_undo_inventory():
+    reverted = data_manager.inventory.undo_last_transaction()
+    if not reverted:
+        return jsonify(
+            {
+                "ok": True,
+                "message": "Transaction stack is empty.",
+                "state": _build_bootstrap_payload(include_charts=True),
+            }
+        )
+    data_manager.log_activity(
+        "Admin Inventory",
+        f"Undo stack popped: {reverted['action']} {reverted['quantity_kg']} kg of {reverted['crop_code']}",
+        category="Inventory",
+        status="Synced",
+    )
+    return jsonify(
+        {
+            "ok": True,
+            "message": f"Undo stack popped: {reverted['action']} {reverted['quantity_kg']} kg of {reverted['crop_code']}.",
+            "state": _build_bootstrap_payload(include_charts=True),
+        }
+    )
+
+
+@app.route("/api/admin/activity/<activity_id>/approve", methods=["POST"])
+@_require_admin_api
+def api_approve_activity(activity_id: str):
+    item = data_manager.approve_activity(activity_id)
+    if not item:
+        return jsonify(
+            {"ok": False, "error": f"Activity {activity_id} not found."}
+        ), 404
+    return jsonify(
+        {
+            "ok": True,
+            "message": f"Approved {activity_id} ({item['actor']}).",
+            "state": _build_bootstrap_payload(include_charts=True),
+        }
+    )
+
+
+@app.route("/api/admin/sync", methods=["POST"])
+@_require_admin_api
+def api_admin_sync():
+    data_manager.sync_all_formats()
+    data_manager.log_activity(
+        "Admin Console",
+        "Triggered full 4-format storage sync (CSV, JSON, TXT, Pickle & Struct BIN)",
+        category="Storage",
+        status="Synced",
+    )
+    return jsonify(
+        {
+            "ok": True,
+            "message": "Synchronized CSV, JSON, TXT, Pickle, and Struct Binary files.",
+            "state": _build_bootstrap_payload(include_charts=True),
         }
     )
 

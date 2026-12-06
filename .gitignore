@@ -34,6 +34,8 @@ htmlcov/
 # Environment & secrets
 .env
 .env.local
+/data/users.json
+/data/dispatch_orders.json
 
 # IDE
 .idea/
@@ -47,3 +49,4 @@ Thumbs.db
 # Generated runtime artifacts (keep seed data/ and static/charts/.gitkeep)
 static/charts/*.png
 scraper/cache/*.json
+frontend/node_modules/
