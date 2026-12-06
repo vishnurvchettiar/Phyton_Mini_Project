@@ -42,25 +42,111 @@ if not config.STRUCT_MARKET_FILE.exists() or not config.PICKLE_DATA_FILE.exists(
     data_manager.sync_all_formats()
 
 
-@app.route("/")
-def index():
-    """Overview dashboard showing KPIs, inventory structures, weather, and advisories."""
+def _build_bootstrap_payload(
+    include_charts: bool = False, initial_path: str = "/"
+) -> dict:
+    """Assemble full system, client activity, analytics, and report state for React."""
     yield_summary = analyze_crop_yields(data_manager.cultivations, data_manager.crops)
+    weather_stats = analyze_weather_and_soil(data_manager.weather_soil)
+    correlation = correlate_weather_with_yield(
+        data_manager.cultivations, data_manager.weather_soil
+    )
     market_summary = analyze_market_prices(data_manager.market_prices)
     weather_feed = fetch_live_weather(force_refresh=False)
     advisories = fetch_agri_advisories()
-    return render_template(
-        "index.html",
-        kpis=yield_summary["kpis"],
-        farmer_count=len(data_manager.farmers),
-        land_count=len(data_manager.lands),
-        crop_count=len(data_manager.crops),
-        market_count=len(data_manager.inventory.active_markets),
-        inventory=data_manager.inventory.snapshot(),
-        recommendations=market_summary["recommendations"][:5],
-        weather_feed=weather_feed,
-        advisories=advisories["data"],
+    charts = (
+        generate_matplotlib_charts(data_manager)
+        if include_charts
+        else {
+            "crop_chart": "charts/crop_yield_chart.png",
+            "season_chart": "charts/season_production_chart.png",
+            "market_chart": "charts/market_price_chart.png",
+        }
     )
+
+    return {
+        "initial_path": initial_path,
+        "kpis": yield_summary["kpis"],
+        "counts": {
+            "farmers": len(data_manager.farmers),
+            "lands": len(data_manager.lands),
+            "crops": len(data_manager.crops),
+            "cultivations": len(data_manager.cultivations),
+            "weather_soil": len(data_manager.weather_soil),
+            "market_prices": len(data_manager.market_prices),
+            "active_markets": len(data_manager.inventory.active_markets),
+            "pending_dispatches": len(data_manager.inventory.dispatch_queue),
+            "pending_approvals": sum(
+                1
+                for item in data_manager.client_activity
+                if item.get("status") == "Pending"
+            ),
+        },
+        "farmers": [f.to_dict() for f in data_manager.farmers],
+        "lands": [land.to_dict() for land in data_manager.lands],
+        "crops": [c.to_dict() for c in data_manager.crops],
+        "cultivations": [
+            {**c.to_dict(), "yield_per_hectare_kg": c.yield_per_hectare_kg}
+            for c in data_manager.cultivations
+        ],
+        "weather_soil": [w.to_dict() for w in data_manager.weather_soil],
+        "market_prices": [m.to_dict() for m in data_manager.market_prices],
+        "inventory": data_manager.inventory.snapshot(),
+        "recommendations": market_summary["recommendations"],
+        "weather_feed": weather_feed,
+        "advisories": advisories["data"],
+        "analytics": {
+            "yield_data": yield_summary,
+            "weather_data": weather_stats,
+            "correlation": correlation,
+            "market_data": market_summary,
+        },
+        "reports": {
+            "crop_report": build_crop_wise_report(data_manager),
+            "season_report": build_season_wise_report(data_manager),
+            "market_report": build_market_wise_report(data_manager),
+            "binary_preview": data_manager.read_binary_market_preview()[:8],
+            "charts": charts,
+        },
+        "client_activity": data_manager.client_activity,
+        "storage_status": [
+            {"format": "CSV Tables", "path": "data/*.csv", "status": "Synced"},
+            {
+                "format": "JSON Snapshot",
+                "path": "data/agri_records.json",
+                "status": "Synced",
+            },
+            {
+                "format": "Plain-Text Ledger",
+                "path": "data/agri_summary.txt",
+                "status": "Synced",
+            },
+            {
+                "format": "Binary (Pickle + Struct)",
+                "path": "data/market_records.bin",
+                "status": "Synced",
+            },
+        ],
+    }
+
+
+def _render_spa(include_charts: bool = False):
+    payload = _build_bootstrap_payload(
+        include_charts=include_charts, initial_path=request.path
+    )
+    return render_template("react_app.html", initial_state=payload)
+
+
+@app.route("/")
+def index():
+    """Client portal overview."""
+    return _render_spa()
+
+
+@app.route("/admin")
+def admin_page():
+    """Admin dashboard showing all system datasets and live client-side activity."""
+    return _render_spa(include_charts=True)
 
 
 @app.route("/farmers", methods=["GET", "POST"])
@@ -71,12 +157,24 @@ def farmers_page():
         try:
             if action == "add_farmer":
                 farmer = data_manager.add_farmer(request.form.to_dict())
+                data_manager.log_activity(
+                    f"{farmer.name} ({farmer.farmer_id})",
+                    f"Registered farmer profile from {farmer.district}, {farmer.state}",
+                    category="Farmer",
+                    status="Synced",
+                )
                 flash(
                     f"Farmer {farmer.farmer_id} ({farmer.name}) saved across all 4 formats.",
                     "success",
                 )
             elif action == "add_land":
                 land = data_manager.add_land(request.form.to_dict())
+                data_manager.log_activity(
+                    f"Farmer {land.farmer_id}",
+                    f"Mapped land parcel {land.land_id} ({land.area_hectares} ha, {land.soil_type})",
+                    category="Land",
+                    status="Synced",
+                )
                 flash(
                     f"Land parcel {land.land_id} linked to {land.farmer_id}.", "success"
                 )
@@ -84,11 +182,7 @@ def farmers_page():
             flash(f"Validation failed: {exc}", "error")
         return redirect(url_for("farmers_page"))
 
-    return render_template(
-        "farmers.html",
-        farmers=data_manager.farmers,
-        lands=data_manager.lands,
-    )
+    return _render_spa()
 
 
 @app.route("/crops", methods=["GET", "POST"])
@@ -99,9 +193,21 @@ def crops_page():
         try:
             if action == "add_crop":
                 crop = data_manager.add_crop(request.form.to_dict())
+                data_manager.log_activity(
+                    "Client Catalog",
+                    f"Added crop {crop.crop_code} ({crop.crop_name})",
+                    category="Crop",
+                    status="Synced",
+                )
                 flash(f"Crop {crop.crop_code} ({crop.crop_name}) added.", "success")
             elif action == "add_cultivation":
                 rec = data_manager.add_cultivation(request.form.to_dict())
+                data_manager.log_activity(
+                    f"Farmer {rec.farmer_id}",
+                    f"Logged {rec.record_id} ({rec.yield_kg} kg {rec.crop_code})",
+                    category="Cultivation",
+                    status="Synced",
+                )
                 flash(
                     f"Cultivation {rec.record_id} recorded & added {rec.yield_kg} kg to inventory.",
                     "success",
@@ -109,6 +215,12 @@ def crops_page():
             elif action == "undo_stock":
                 reverted = data_manager.inventory.undo_last_transaction()
                 if reverted:
+                    data_manager.log_activity(
+                        "Inventory Stack",
+                        f"Reverted {reverted['action']} {reverted['quantity_kg']} kg of {reverted['crop_code']}",
+                        category="Inventory",
+                        status="Synced",
+                    )
                     flash(
                         f"Undo stack popped: {reverted['action']} {reverted['quantity_kg']} kg of {reverted['crop_code']}.",
                         "info",
@@ -122,6 +234,12 @@ def crops_page():
                     market_name=request.form.get("market_name", ""),
                     quantity_kg=float(request.form.get("quantity_kg", 0)),
                 )
+                data_manager.log_activity(
+                    "Client Dispatch",
+                    f"Booked {order.order_id}: {order.quantity_kg} kg {order.crop_code} -> {order.market_name}",
+                    category="Booking",
+                    status="Pending",
+                )
                 flash(
                     f"Queued dispatch {order.order_id} ({order.quantity_kg} kg -> {order.market_name}).",
                     "success",
@@ -129,6 +247,12 @@ def crops_page():
             elif action == "process_dispatch":
                 processed = data_manager.inventory.process_next_dispatch()
                 if processed:
+                    data_manager.log_activity(
+                        "Admin Dispatch",
+                        f"Processed {processed.order_id}: {processed.quantity_kg} kg -> {processed.market_name}",
+                        category="Booking",
+                        status="Approved",
+                    )
                     flash(
                         f"Dispatched {processed.order_id}: {processed.quantity_kg} kg to {processed.market_name}.",
                         "success",
@@ -139,14 +263,7 @@ def crops_page():
             flash(f"Action failed: {exc}", "error")
         return redirect(url_for("crops_page"))
 
-    return render_template(
-        "crops.html",
-        crops=data_manager.crops,
-        cultivations=data_manager.cultivations,
-        farmers=data_manager.farmers,
-        lands=data_manager.lands,
-        inventory=data_manager.inventory.snapshot(),
-    )
+    return _render_spa()
 
 
 @app.route("/weather", methods=["GET", "POST"])
@@ -156,23 +273,28 @@ def weather_page():
         action = request.form.get("action", "add_weather")
         if action == "refresh_live":
             feed = fetch_live_weather(force_refresh=True)
+            data_manager.log_activity(
+                "Weather Feed",
+                f"Refreshed live Open-Meteo telemetry ({feed['source']})",
+                category="Weather",
+                status="Active",
+            )
             flash(f"Weather feed refreshed from source: {feed['source']}.", "info")
             return redirect(url_for("weather_page"))
         try:
             obs = data_manager.add_weather_soil(request.form.to_dict())
+            data_manager.log_activity(
+                f"Station {obs.district}",
+                f"Recorded {obs.observation_id} (pH {obs.soil_ph}, {obs.rainfall_mm} mm)",
+                category="Weather",
+                status="Synced",
+            )
             flash(f"Observation {obs.observation_id} saved.", "success")
         except ValidationError as exc:
             flash(f"Validation failed: {exc}", "error")
         return redirect(url_for("weather_page"))
 
-    weather_feed = fetch_live_weather(force_refresh=False)
-    weather_stats = analyze_weather_and_soil(data_manager.weather_soil)
-    return render_template(
-        "weather.html",
-        records=data_manager.weather_soil,
-        weather_feed=weather_feed,
-        weather_stats=weather_stats,
-    )
+    return _render_spa()
 
 
 @app.route("/market-prices", methods=["GET", "POST"])
@@ -190,6 +312,12 @@ def market_page():
                     added += 1
                 except ValidationError:
                     continue
+            data_manager.log_activity(
+                "Mandi Scraper",
+                f"Extracted {len(scraped['data'])} prices from {scraped['source']} ({added} new)",
+                category="Market",
+                status="Synced",
+            )
             flash(
                 f"Extracted {len(scraped['data'])} prices from '{scraped['source']}' ({added} new records added).",
                 "success",
@@ -198,56 +326,31 @@ def market_page():
 
         try:
             price = data_manager.add_market_price(request.form.to_dict())
+            data_manager.log_activity(
+                "Mandi Price",
+                f"Recorded {price.price_id}: {price.crop_code} @ ₹{price.price_per_quintal} ({price.market_name})",
+                category="Market",
+                status="Synced",
+            )
             flash(f"Market price {price.price_id} recorded.", "success")
         except ValidationError as exc:
             flash(f"Validation failed: {exc}", "error")
         return redirect(url_for("market_page"))
 
-    market_analysis = analyze_market_prices(data_manager.market_prices)
-    return render_template(
-        "market.html",
-        prices=data_manager.market_prices,
-        crops=data_manager.crops,
-        recommendations=market_analysis["recommendations"],
-    )
+    return _render_spa()
 
 
 @app.route("/analysis")
 def analysis_page():
     """Display NumPy & Pandas yield, weather correlation, and market spread analytics."""
-    yield_data = analyze_crop_yields(data_manager.cultivations, data_manager.crops)
-    weather_data = analyze_weather_and_soil(data_manager.weather_soil)
-    correlation = correlate_weather_with_yield(
-        data_manager.cultivations, data_manager.weather_soil
-    )
-    market_data = analyze_market_prices(data_manager.market_prices)
-    return render_template(
-        "analysis.html",
-        yield_data=yield_data,
-        weather_data=weather_data,
-        correlation=correlation,
-        market_data=market_data,
-    )
+    return _render_spa()
 
 
 @app.route("/reports")
 @app.route("/reports/<report_type>")
 def reports_page(report_type: str = "all"):
     """Display crop-wise, season-wise, and market-wise reports with Matplotlib charts."""
-    charts = generate_matplotlib_charts(data_manager)
-    crop_report = build_crop_wise_report(data_manager)
-    season_report = build_season_wise_report(data_manager)
-    market_report = build_market_wise_report(data_manager)
-    binary_preview = data_manager.read_binary_market_preview()[:6]
-    return render_template(
-        "reports.html",
-        active_tab=report_type,
-        charts=charts,
-        crop_report=crop_report,
-        season_report=season_report,
-        market_report=market_report,
-        binary_preview=binary_preview,
-    )
+    return _render_spa(include_charts=True)
 
 
 @app.route("/download/<fmt>")
@@ -302,6 +405,307 @@ def api_summary():
                 "weather_soil": len(data_manager.weather_soil),
                 "market_prices": len(data_manager.market_prices),
             },
+        }
+    )
+
+
+@app.route("/api/bootstrap")
+def api_bootstrap():
+    """Full JSON snapshot powering the ReactJS Client Portal and Admin Dashboard."""
+    include_charts = request.args.get("charts", "0") == "1"
+    return jsonify(_build_bootstrap_payload(include_charts=include_charts))
+
+
+@app.route("/api/farmers", methods=["POST"])
+def api_add_farmer():
+    payload = request.get_json(silent=True) or {}
+    try:
+        farmer = data_manager.add_farmer(payload)
+        data_manager.log_activity(
+            f"{farmer.name} ({farmer.farmer_id})",
+            f"Registered farmer profile from {farmer.district}, {farmer.state}",
+            category="Farmer",
+            status="Synced",
+        )
+        return jsonify(
+            {
+                "ok": True,
+                "message": f"Farmer {farmer.farmer_id} ({farmer.name}) saved across all 4 formats.",
+                "state": _build_bootstrap_payload(),
+            }
+        )
+    except ValidationError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+
+
+@app.route("/api/lands", methods=["POST"])
+def api_add_land():
+    payload = request.get_json(silent=True) or {}
+    try:
+        land = data_manager.add_land(payload)
+        data_manager.log_activity(
+            f"Farmer {land.farmer_id}",
+            f"Mapped land parcel {land.land_id} ({land.area_hectares} ha, {land.soil_type})",
+            category="Land",
+            status="Synced",
+        )
+        return jsonify(
+            {
+                "ok": True,
+                "message": f"Land parcel {land.land_id} linked to {land.farmer_id}.",
+                "state": _build_bootstrap_payload(),
+            }
+        )
+    except ValidationError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+
+
+@app.route("/api/crops", methods=["POST"])
+def api_add_crop():
+    payload = request.get_json(silent=True) or {}
+    try:
+        crop = data_manager.add_crop(payload)
+        data_manager.log_activity(
+            "Client Catalog",
+            f"Added crop {crop.crop_code} ({crop.crop_name})",
+            category="Crop",
+            status="Synced",
+        )
+        return jsonify(
+            {
+                "ok": True,
+                "message": f"Crop {crop.crop_code} ({crop.crop_name}) added.",
+                "state": _build_bootstrap_payload(),
+            }
+        )
+    except ValidationError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+
+
+@app.route("/api/cultivations", methods=["POST"])
+def api_add_cultivation():
+    payload = request.get_json(silent=True) or {}
+    try:
+        rec = data_manager.add_cultivation(payload)
+        data_manager.log_activity(
+            f"Farmer {rec.farmer_id}",
+            f"Logged {rec.record_id}: {rec.yield_kg} kg {rec.crop_code}",
+            category="Cultivation",
+            status="Synced",
+        )
+        return jsonify(
+            {
+                "ok": True,
+                "message": f"Cultivation {rec.record_id} recorded & added {rec.yield_kg} kg to inventory.",
+                "state": _build_bootstrap_payload(),
+            }
+        )
+    except ValidationError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+
+
+@app.route("/api/weather", methods=["POST"])
+def api_add_weather():
+    payload = request.get_json(silent=True) or {}
+    try:
+        obs = data_manager.add_weather_soil(payload)
+        data_manager.log_activity(
+            f"Station {obs.district}",
+            f"Recorded {obs.observation_id} (pH {obs.soil_ph}, {obs.rainfall_mm} mm)",
+            category="Weather",
+            status="Synced",
+        )
+        return jsonify(
+            {
+                "ok": True,
+                "message": f"Observation {obs.observation_id} saved.",
+                "state": _build_bootstrap_payload(),
+            }
+        )
+    except ValidationError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+
+
+@app.route("/api/weather/refresh", methods=["POST"])
+def api_refresh_weather():
+    feed = fetch_live_weather(force_refresh=True)
+    data_manager.log_activity(
+        "Weather Feed",
+        f"Refreshed Open-Meteo telemetry ({feed['source']})",
+        category="Weather",
+        status="Active",
+    )
+    return jsonify(
+        {
+            "ok": True,
+            "message": f"Weather feed refreshed from source: {feed['source']}.",
+            "state": _build_bootstrap_payload(),
+        }
+    )
+
+
+@app.route("/api/market-prices", methods=["POST"])
+def api_add_market_price():
+    payload = request.get_json(silent=True) or {}
+    try:
+        price = data_manager.add_market_price(payload)
+        data_manager.log_activity(
+            "Mandi Price",
+            f"Recorded {price.price_id}: {price.crop_code} @ ₹{price.price_per_quintal} ({price.market_name})",
+            category="Market",
+            status="Synced",
+        )
+        return jsonify(
+            {
+                "ok": True,
+                "message": f"Market price {price.price_id} recorded.",
+                "state": _build_bootstrap_payload(),
+            }
+        )
+    except ValidationError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+
+
+@app.route("/api/market-prices/scrape", methods=["POST"])
+def api_scrape_market_prices():
+    payload = request.get_json(silent=True) or {}
+    custom_url = str(payload.get("source_url", "")).strip() or None
+    scraped = fetch_market_prices(source_url=custom_url, force_refresh=True)
+    added = 0
+    for item in scraped["data"]:
+        try:
+            data_manager.add_market_price(item)
+            added += 1
+        except ValidationError:
+            continue
+    data_manager.log_activity(
+        "Mandi Scraper",
+        f"Extracted {len(scraped['data'])} prices from {scraped['source']} ({added} new)",
+        category="Market",
+        status="Synced",
+    )
+    return jsonify(
+        {
+            "ok": True,
+            "message": f"Extracted {len(scraped['data'])} prices from '{scraped['source']}' ({added} new added).",
+            "state": _build_bootstrap_payload(),
+        }
+    )
+
+
+@app.route("/api/inventory/dispatch", methods=["POST"])
+def api_enqueue_dispatch():
+    payload = request.get_json(silent=True) or {}
+    try:
+        order = data_manager.inventory.enqueue_dispatch(
+            order_id=str(payload.get("order_id", "")),
+            crop_code=str(payload.get("crop_code", "")),
+            market_name=str(payload.get("market_name", "")),
+            quantity_kg=float(payload.get("quantity_kg", 0)),
+        )
+        actor = str(payload.get("actor", "Client Portal")).strip() or "Client Portal"
+        data_manager.log_activity(
+            actor,
+            f"Booked dispatch {order.order_id}: {order.quantity_kg} kg {order.crop_code} -> {order.market_name}",
+            category="Booking",
+            status="Pending",
+        )
+        return jsonify(
+            {
+                "ok": True,
+                "message": f"Queued dispatch {order.order_id} ({order.quantity_kg} kg -> {order.market_name}).",
+                "state": _build_bootstrap_payload(),
+            }
+        )
+    except (ValidationError, ValueError) as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+
+
+@app.route("/api/inventory/process-dispatch", methods=["POST"])
+def api_process_dispatch():
+    try:
+        processed = data_manager.inventory.process_next_dispatch()
+        if not processed:
+            return jsonify(
+                {
+                    "ok": True,
+                    "message": "Dispatch FIFO queue is empty.",
+                    "state": _build_bootstrap_payload(),
+                }
+            )
+        data_manager.log_activity(
+            "Admin Dispatch",
+            f"Dispatched {processed.order_id}: {processed.quantity_kg} kg -> {processed.market_name}",
+            category="Booking",
+            status="Approved",
+        )
+        return jsonify(
+            {
+                "ok": True,
+                "message": f"Dispatched {processed.order_id}: {processed.quantity_kg} kg to {processed.market_name}.",
+                "state": _build_bootstrap_payload(),
+            }
+        )
+    except ValueError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+
+
+@app.route("/api/inventory/undo", methods=["POST"])
+def api_undo_inventory():
+    reverted = data_manager.inventory.undo_last_transaction()
+    if not reverted:
+        return jsonify(
+            {
+                "ok": True,
+                "message": "Transaction stack is empty.",
+                "state": _build_bootstrap_payload(),
+            }
+        )
+    data_manager.log_activity(
+        "Admin Inventory",
+        f"Undo stack popped: {reverted['action']} {reverted['quantity_kg']} kg of {reverted['crop_code']}",
+        category="Inventory",
+        status="Synced",
+    )
+    return jsonify(
+        {
+            "ok": True,
+            "message": f"Undo stack popped: {reverted['action']} {reverted['quantity_kg']} kg of {reverted['crop_code']}.",
+            "state": _build_bootstrap_payload(),
+        }
+    )
+
+
+@app.route("/api/admin/activity/<activity_id>/approve", methods=["POST"])
+def api_approve_activity(activity_id: str):
+    item = data_manager.approve_activity(activity_id)
+    if not item:
+        return jsonify(
+            {"ok": False, "error": f"Activity {activity_id} not found."}
+        ), 404
+    return jsonify(
+        {
+            "ok": True,
+            "message": f"Approved {activity_id} ({item['actor']}).",
+            "state": _build_bootstrap_payload(include_charts=True),
+        }
+    )
+
+
+@app.route("/api/admin/sync", methods=["POST"])
+def api_admin_sync():
+    data_manager.sync_all_formats()
+    data_manager.log_activity(
+        "Admin Console",
+        "Triggered full 4-format storage sync (CSV, JSON, TXT, Pickle & Struct BIN)",
+        category="Storage",
+        status="Synced",
+    )
+    return jsonify(
+        {
+            "ok": True,
+            "message": "Synchronized CSV, JSON, TXT, Pickle, and Struct Binary files.",
+            "state": _build_bootstrap_payload(include_charts=True),
         }
     )
 

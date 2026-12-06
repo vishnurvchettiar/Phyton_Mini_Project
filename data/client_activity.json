@@ -1,0 +1,34 @@
+[
+  {
+    "activity_id": "ACT-1004",
+    "actor": "Arjun Deshmukh (FRM-1001)",
+    "category": "Cultivation",
+    "action": "Logged 68,800 kg Rabi Onion harvest on LND-2001 (Niphad)",
+    "status": "Synced",
+    "timestamp": "2026-03-28T09:15:00+00:00"
+  },
+  {
+    "activity_id": "ACT-1003",
+    "actor": "Harpreet Singh (FRM-1002)",
+    "category": "Cultivation",
+    "action": "Logged 22,400 kg Kharif Paddy harvest on LND-2002 (Ludhiana)",
+    "status": "Synced",
+    "timestamp": "2026-03-28T08:40:00+00:00"
+  },
+  {
+    "activity_id": "ACT-1002",
+    "actor": "Kavitha Rajan (FRM-1003)",
+    "category": "Weather",
+    "action": "Reviewed Thanjavur Kharif rainfall & soil pH 6.6 telemetry",
+    "status": "Active",
+    "timestamp": "2026-03-28T07:50:00+00:00"
+  },
+  {
+    "activity_id": "ACT-1001",
+    "actor": "Mahesh Patel (FRM-1004)",
+    "category": "Market",
+    "action": "Compared Indore Mandi vs Khanna Mandi Wheat rates (₹2,560/qtl)",
+    "status": "Synced",
+    "timestamp": "2026-03-28T06:30:00+00:00"
+  }
+]
