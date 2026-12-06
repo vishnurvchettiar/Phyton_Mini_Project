@@ -18,4 +18,4 @@ services:
       - key: SECRET_KEY
         generateValue: true
       - key: ADMIN_PASSWORD
-        sync: false
+        generateValue: true
