@@ -319,7 +319,13 @@ class AgriDataManager:
                 ),
                 default=1000,
             )
-            username = clean_email.split("@")[0]
+            base_username = clean_email.split("@")[0] or "client"
+            existing_usernames = {u["username"].lower() for u in self.users}
+            username = base_username
+            suffix = 2
+            while username.lower() in existing_usernames:
+                username = f"{base_username}_{suffix}"
+                suffix += 1
             new_user = {
                 "user_id": f"USR-{max_num + 1}",
                 "name": clean_name,
@@ -485,6 +491,7 @@ class AgriDataManager:
                 self.inventory.transaction_stack.append(
                     {
                         "action": "DISPATCH",
+                        "order_id": record.get("order_id", ""),
                         "crop_code": code,
                         "quantity_kg": quantity,
                         "note": f"Restored dispatch {record.get('order_id', '')}",
@@ -599,6 +606,89 @@ class AgriDataManager:
                     self._save_client_activity()
                     return item
         return None
+
+    def reject_activity(self, activity_id: str, reason: str = "") -> dict | None:
+        """Reject a pending activity and release any linked dispatch reservation."""
+        with self._lock:
+            for item in self.client_activity:
+                if item.get("activity_id") == activity_id and item.get("status") == "Pending":
+                    item["status"] = "Rejected"
+                    if reason.strip():
+                        item["rejection_reason"] = reason.strip()
+                    order_id = (item.get("metadata") or {}).get("order_id")
+                    if order_id:
+                        self._remove_from_dispatch_queue(order_id)
+                        order = next(
+                            (r for r in self.dispatch_orders if r.get("order_id") == order_id),
+                            None,
+                        )
+                        if order and order.get("status") in {"Pending", "Approved"}:
+                            order["status"] = "Rejected"
+                            order["rejected_at"] = datetime.now(UTC).isoformat(timespec="seconds")
+                            if reason.strip():
+                                order["rejection_reason"] = reason.strip()
+                            self._save_dispatch_orders()
+                    self._save_client_activity()
+                    return item
+        return None
+
+    def _remove_from_dispatch_queue(self, order_id: str) -> None:
+        remaining = [o for o in self.inventory.dispatch_queue if o.order_id != order_id]
+        self.inventory.dispatch_queue.clear()
+        self.inventory.dispatch_queue.extend(remaining)
+
+    def cancel_dispatch(self, order_id: str, owner: dict) -> dict:
+        """Allow the booking owner (or admin) to cancel a still-pending dispatch request."""
+        normalized_id = order_id.strip().upper()
+        with self._lock:
+            record = next(
+                (item for item in self.dispatch_orders if item.get("order_id") == normalized_id),
+                None,
+            )
+            if not record:
+                raise ValueError(f"Dispatch order {normalized_id} not found.")
+            if owner.get("role") != "admin" and record.get("owner_id") != owner.get("user_id"):
+                raise PermissionError("You can only cancel your own dispatch requests.")
+            if record.get("status") != "Pending":
+                raise ValueError(
+                    f"Dispatch {normalized_id} cannot be cancelled (status: {record.get('status')})."
+                )
+            record["status"] = "Cancelled"
+            record["cancelled_at"] = datetime.now(UTC).isoformat(timespec="seconds")
+            self._remove_from_dispatch_queue(normalized_id)
+            for act in self.client_activity:
+                if (act.get("metadata") or {}).get("order_id") == normalized_id and act.get("status") == "Pending":
+                    act["status"] = "Cancelled"
+            self._save_dispatch_orders()
+            self._save_client_activity()
+            return record
+
+    def undo_last_transaction(self) -> dict | None:
+        """Pop the LIFO inventory stack and persist any reverted dispatch state."""
+        with self._lock:
+            reverted = self.inventory.undo_last_transaction()
+            if not reverted:
+                return None
+            if reverted.get("action") == "DISPATCH":
+                order_id = reverted.get("order_id", "")
+                record = next(
+                    (item for item in self.dispatch_orders if item.get("order_id") == order_id),
+                    None,
+                )
+                if record and record.get("status") == "Dispatched":
+                    record["status"] = "Approved"
+                    record["dispatched_at"] = None
+                    self.inventory.dispatch_queue.appendleft(
+                        DispatchOrder(
+                            order_id=record["order_id"],
+                            crop_code=record["crop_code"],
+                            market_name=record["market_name"],
+                            quantity_kg=float(record["quantity_kg"]),
+                            created_at=record["created_at"],
+                        )
+                    )
+                    self._save_dispatch_orders()
+            return reverted
 
     def process_next_dispatch(self) -> DispatchOrder | None:
         """Ship the oldest approved order, persist status, and deduct inventory."""
@@ -717,6 +807,25 @@ class AgriDataManager:
             self.sync_all_formats()
         return farmer
 
+    def update_farmer(self, farmer_id: str, payload: dict) -> Farmer:
+        """Update an existing farmer profile and sync all storage formats."""
+        target_id = farmer_id.strip().upper()
+        with self._lock:
+            idx = next(
+                (i for i, f in enumerate(self.farmers) if f.farmer_id == target_id),
+                None,
+            )
+            if idx is None:
+                raise ValidationError([f"Farmer ID {target_id} not found."])
+            merged = {**self.farmers[idx].to_dict(), **payload, "farmer_id": target_id}
+            ok, errors = validate_farmer_payload(merged)
+            if not ok:
+                raise ValidationError(errors)
+            updated = Farmer.from_dict(merged)
+            self.farmers[idx] = updated
+            self.sync_all_formats()
+            return updated
+
     def add_land(self, payload: dict) -> LandParcel:
         ok, errors = validate_land_payload(payload)
         if not ok:
@@ -751,6 +860,24 @@ class AgriDataManager:
         with self._lock:
             if any(c.record_id == rec.record_id for c in self.cultivations):
                 raise ValidationError([f"Record ID {rec.record_id} already exists."])
+            if not any(f.farmer_id == rec.farmer_id for f in self.farmers):
+                raise ValidationError([f"Farmer ID {rec.farmer_id} does not exist."])
+            land = next((l for l in self.lands if l.land_id == rec.land_id), None)
+            if not land:
+                raise ValidationError([f"Land ID {rec.land_id} does not exist."])
+            if land.farmer_id != rec.farmer_id:
+                raise ValidationError(
+                    [f"Land {rec.land_id} belongs to {land.farmer_id}, not {rec.farmer_id}."]
+                )
+            if not any(c.crop_code == rec.crop_code for c in self.crops):
+                raise ValidationError([f"Crop code {rec.crop_code} does not exist in catalog."])
+            if rec.area_planted_ha > land.area_hectares:
+                raise ValidationError(
+                    [
+                        f"Planted area ({rec.area_planted_ha} ha) exceeds parcel "
+                        f"{land.land_id} area ({land.area_hectares} ha)."
+                    ]
+                )
             self.cultivations.append(rec)
             self.inventory.add_stock(
                 rec.crop_code, rec.yield_kg, note=f"Harvest {rec.record_id}"
@@ -788,6 +915,83 @@ class AgriDataManager:
             self.inventory.available_crop_codes.add(price.crop_code)
             self.sync_all_formats()
         return price
+
+    def upsert_scraped_market_prices(self, rows: list[dict]) -> dict[str, int]:
+        """Insert scraped mandi prices with unique IDs or refresh same-day rates."""
+        added = 0
+        updated = 0
+        rejected = 0
+        with self._lock:
+            max_num = max(
+                (
+                    int(p.price_id.split("-")[1])
+                    for p in self.market_prices
+                    if "-" in p.price_id and p.price_id.split("-")[1].isdigit()
+                ),
+                default=5000,
+            )
+            existing_ids = {p.price_id for p in self.market_prices}
+
+            for row in rows:
+                candidate = dict(row)
+                crop_code = str(candidate.get("crop_code", "")).strip().upper()
+                market_name = str(candidate.get("market_name", "")).strip()
+                recorded_date = str(candidate.get("recorded_date", "")).strip()
+                source = str(candidate.get("source", "scraper")).strip()
+
+                match = next(
+                    (
+                        p
+                        for p in self.market_prices
+                        if p.crop_code == crop_code
+                        and p.market_name.casefold() == market_name.casefold()
+                        and p.recorded_date == recorded_date
+                        and p.source == source
+                    ),
+                    None,
+                )
+                if match is not None:
+                    candidate["price_id"] = match.price_id
+                    ok, _ = validate_market_payload(candidate)
+                    if not ok:
+                        rejected += 1
+                        continue
+                    fresh = MarketPriceRecord.from_dict(candidate)
+                    if (
+                        fresh.price_per_quintal != match.price_per_quintal
+                        or fresh.arrivals_tonnes != match.arrivals_tonnes
+                    ):
+                        match.price_per_quintal = fresh.price_per_quintal
+                        match.arrivals_tonnes = fresh.arrivals_tonnes
+                        updated += 1
+                    continue
+
+                if not candidate.get("price_id") or str(candidate["price_id"]).strip().upper() in existing_ids:
+                    max_num += 1
+                    while f"PRC-{max_num}" in existing_ids:
+                        max_num += 1
+                    candidate["price_id"] = f"PRC-{max_num}"
+
+                ok, _ = validate_market_payload(candidate)
+                if not ok:
+                    rejected += 1
+                    continue
+                price = MarketPriceRecord.from_dict(candidate)
+                self.market_prices.append(price)
+                existing_ids.add(price.price_id)
+                added += 1
+
+            if added or updated:
+                self.inventory.price_index.clear()
+                self.inventory.active_markets.clear()
+                for price in self.market_prices:
+                    item = price.to_dict()
+                    self.inventory.price_index.setdefault(price.crop_code, []).append(item)
+                    self.inventory.active_markets.add(price.market_name)
+                    self.inventory.available_crop_codes.add(price.crop_code)
+                self.sync_all_formats()
+
+        return {"added": added, "updated": updated, "rejected": rejected}
 
     def read_binary_market_preview(self) -> list[dict]:
         """Read directly from the struct-packed binary market file for verification/demo."""
