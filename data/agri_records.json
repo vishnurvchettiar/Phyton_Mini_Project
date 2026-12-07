@@ -428,6 +428,61 @@
         "arrivals_tonnes": 295.0,
         "recorded_date": "2026-03-28",
         "source": "seed"
+      },
+      {
+        "price_id": "PRC-9001",
+        "crop_code": "RIC-101",
+        "crop_name": "Paddy (Rice)",
+        "market_name": "Thanjavur Mandi",
+        "state": "Tamil Nadu",
+        "price_per_quintal": 2340.0,
+        "arrivals_tonnes": 145.5,
+        "recorded_date": "2026-12-06",
+        "source": "bs4-sample-feed"
+      },
+      {
+        "price_id": "PRC-9002",
+        "crop_code": "WHT-102",
+        "crop_name": "Wheat",
+        "market_name": "Khanna Mandi",
+        "state": "Punjab",
+        "price_per_quintal": 2425.0,
+        "arrivals_tonnes": 210.0,
+        "recorded_date": "2026-12-06",
+        "source": "bs4-sample-feed"
+      },
+      {
+        "price_id": "PRC-9003",
+        "crop_code": "MAIZ-103",
+        "crop_name": "Maize",
+        "market_name": "Davangere APMC",
+        "state": "Karnataka",
+        "price_per_quintal": 2190.0,
+        "arrivals_tonnes": 98.4,
+        "recorded_date": "2026-12-06",
+        "source": "bs4-sample-feed"
+      },
+      {
+        "price_id": "PRC-9004",
+        "crop_code": "SOYB-104",
+        "crop_name": "Soybean",
+        "market_name": "Indore Mandi",
+        "state": "Madhya Pradesh",
+        "price_per_quintal": 4780.0,
+        "arrivals_tonnes": 162.0,
+        "recorded_date": "2026-12-06",
+        "source": "bs4-sample-feed"
+      },
+      {
+        "price_id": "PRC-9005",
+        "crop_code": "ONIN-105",
+        "crop_name": "Onion",
+        "market_name": "Lasalgaon APMC",
+        "state": "Maharashtra",
+        "price_per_quintal": 2650.0,
+        "arrivals_tonnes": 310.0,
+        "recorded_date": "2026-12-06",
+        "source": "bs4-sample-feed"
       }
     ]
   }

@@ -48,7 +48,7 @@ Generated UTC: 2026-12-06T15:33:23+00:00
   - observation_id=OBS-4005 | district=Davangere | season=Kharif | date=2025-08-10 | rainfall_mm=195.0 | temperature_c=26.8 | humidity_pct=71.0 | soil_ph=6.4 | nitrogen_kg_ha=225.0 | phosphorus_kg_ha=39.0 | potassium_kg_ha=175.0
   - observation_id=OBS-4006 | district=Nashik | season=Zaid | date=2026-04-12 | rainfall_mm=12.0 | temperature_c=32.5 | humidity_pct=42.0 | soil_ph=6.9 | nitrogen_kg_ha=235.0 | phosphorus_kg_ha=43.0 | potassium_kg_ha=198.0
 
-[MARKET_PRICES] Total Records: 10
+[MARKET_PRICES] Total Records: 15
 --------------------------------------------------------------------
   - price_id=PRC-5001 | crop_code=RIC-101 | crop_name=Paddy (Rice) | market_name=Thanjavur Mandi | state=Tamil Nadu | price_per_quintal=2320.0 | arrivals_tonnes=160.0 | recorded_date=2026-03-28 | source=seed
   - price_id=PRC-5002 | crop_code=RIC-101 | crop_name=Paddy (Rice) | market_name=Karnal Mandi | state=Haryana | price_per_quintal=2480.0 | arrivals_tonnes=220.0 | recorded_date=2026-03-28 | source=seed
@@ -60,3 +60,8 @@ Generated UTC: 2026-12-06T15:33:23+00:00
   - price_id=PRC-5008 | crop_code=SOYB-104 | crop_name=Soybean | market_name=Latur APMC | state=Maharashtra | price_per_quintal=4950.0 | arrivals_tonnes=150.0 | recorded_date=2026-03-28 | source=seed
   - price_id=PRC-5009 | crop_code=ONIN-105 | crop_name=Onion | market_name=Lasalgaon APMC | state=Maharashtra | price_per_quintal=2740.0 | arrivals_tonnes=410.0 | recorded_date=2026-03-28 | source=seed
   - price_id=PRC-5010 | crop_code=ONIN-105 | crop_name=Onion | market_name=Pimpalgaon Mandi | state=Maharashtra | price_per_quintal=2610.0 | arrivals_tonnes=295.0 | recorded_date=2026-03-28 | source=seed
+  - price_id=PRC-9001 | crop_code=RIC-101 | crop_name=Paddy (Rice) | market_name=Thanjavur Mandi | state=Tamil Nadu | price_per_quintal=2340.0 | arrivals_tonnes=145.5 | recorded_date=2026-12-06 | source=bs4-sample-feed
+  - price_id=PRC-9002 | crop_code=WHT-102 | crop_name=Wheat | market_name=Khanna Mandi | state=Punjab | price_per_quintal=2425.0 | arrivals_tonnes=210.0 | recorded_date=2026-12-06 | source=bs4-sample-feed
+  - price_id=PRC-9003 | crop_code=MAIZ-103 | crop_name=Maize | market_name=Davangere APMC | state=Karnataka | price_per_quintal=2190.0 | arrivals_tonnes=98.4 | recorded_date=2026-12-06 | source=bs4-sample-feed
+  - price_id=PRC-9004 | crop_code=SOYB-104 | crop_name=Soybean | market_name=Indore Mandi | state=Madhya Pradesh | price_per_quintal=4780.0 | arrivals_tonnes=162.0 | recorded_date=2026-12-06 | source=bs4-sample-feed
+  - price_id=PRC-9005 | crop_code=ONIN-105 | crop_name=Onion | market_name=Lasalgaon APMC | state=Maharashtra | price_per_quintal=2650.0 | arrivals_tonnes=310.0 | recorded_date=2026-12-06 | source=bs4-sample-feed
