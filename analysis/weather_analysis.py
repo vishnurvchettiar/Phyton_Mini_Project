@@ -75,8 +75,16 @@ def analyze_weather_and_soil(weather_records: list) -> dict:
     }
 
 
-def correlate_weather_with_yield(cultivations: list, weather_records: list) -> dict:
-    """Compute seasonal correlation between rainfall/temperature and average yield/ha."""
+def _safe_pearson(x: np.ndarray, y: np.ndarray) -> float | None:
+    if len(x) < 2 or np.std(x) <= 0 or np.std(y) <= 0:
+        return None
+    return round(float(np.corrcoef(x, y)[0, 1]), 3)
+
+
+def correlate_weather_with_yield(
+    cultivations: list, weather_records: list, farmers: list | None = None
+) -> dict:
+    """Compute seasonal & district-level climate/NPK correlations and linear yield sensitivity."""
     c_rows = [c.to_dict() if hasattr(c, "to_dict") else dict(c) for c in cultivations]
     w_rows = [
         w.to_dict() if hasattr(w, "to_dict") else dict(w) for w in weather_records
@@ -85,7 +93,11 @@ def correlate_weather_with_yield(cultivations: list, weather_records: list) -> d
         return {
             "rainfall_yield_corr": None,
             "temp_yield_corr": None,
+            "soil_ph_yield_corr": None,
+            "nitrogen_yield_corr": None,
             "joined_seasons": [],
+            "district_season_joined": [],
+            "yield_sensitivity": None,
         }
 
     c_df = pd.DataFrame(c_rows)
@@ -98,8 +110,8 @@ def correlate_weather_with_yield(cultivations: list, weather_records: list) -> d
     )
 
     w_df = pd.DataFrame(w_rows)
-    for col in ("rainfall_mm", "temperature_c"):
-        w_df[col] = pd.to_numeric(w_df[col], errors="coerce").fillna(0.0)
+    for col in ("rainfall_mm", "temperature_c", "soil_ph", "nitrogen_kg_ha"):
+        w_df[col] = pd.to_numeric(w_df.get(col, 0.0), errors="coerce").fillna(0.0)
 
     c_season = c_df.groupby("season", as_index=False)["yield_per_ha"].mean()
     w_season = w_df.groupby("season", as_index=False)[
@@ -107,24 +119,67 @@ def correlate_weather_with_yield(cultivations: list, weather_records: list) -> d
     ].mean()
     merged = pd.merge(c_season, w_season, on="season", how="inner").round(2)
 
-    rain_corr = None
-    temp_corr = None
-    if len(merged) >= 2:
-        if np.std(merged["rainfall_mm"]) > 0 and np.std(merged["yield_per_ha"]) > 0:
-            rain_corr = round(
-                float(np.corrcoef(merged["rainfall_mm"], merged["yield_per_ha"])[0, 1]),
-                3,
-            )
-        if np.std(merged["temperature_c"]) > 0 and np.std(merged["yield_per_ha"]) > 0:
-            temp_corr = round(
-                float(
-                    np.corrcoef(merged["temperature_c"], merged["yield_per_ha"])[0, 1]
-                ),
-                3,
-            )
+    rain_corr = _safe_pearson(merged["rainfall_mm"].to_numpy(dtype=float), merged["yield_per_ha"].to_numpy(dtype=float)) if len(merged) >= 2 else None
+    temp_corr = _safe_pearson(merged["temperature_c"].to_numpy(dtype=float), merged["yield_per_ha"].to_numpy(dtype=float)) if len(merged) >= 2 else None
+
+    district_joined: list[dict] = []
+    soil_ph_corr = None
+    nitrogen_corr = None
+    sensitivity = None
+
+    if farmers:
+        f_rows = [f.to_dict() if hasattr(f, "to_dict") else dict(f) for f in farmers]
+        farmer_district = {
+            str(f.get("farmer_id", "")).upper(): str(f.get("district", "")).strip()
+            for f in f_rows
+        }
+        c_df["district_key"] = c_df["farmer_id"].str.upper().map(farmer_district).fillna("").str.casefold()
+        c_df["season_key"] = c_df["season"].astype(str).str.strip().str.casefold()
+        w_df["district_key"] = w_df["district"].astype(str).str.strip().str.casefold()
+        w_df["season_key"] = w_df["season"].astype(str).str.strip().str.casefold()
+
+        c_ds = c_df.groupby(["district_key", "season_key"], as_index=False).agg(
+            yield_per_ha=("yield_per_ha", "mean"),
+            records=("record_id", "count"),
+        )
+        w_ds = w_df.groupby(["district_key", "season_key"], as_index=False).agg(
+            district=("district", "first"),
+            season=("season", "first"),
+            rainfall_mm=("rainfall_mm", "mean"),
+            temperature_c=("temperature_c", "mean"),
+            soil_ph=("soil_ph", "mean"),
+            nitrogen_kg_ha=("nitrogen_kg_ha", "mean"),
+        )
+        ds_merged = pd.merge(c_ds, w_ds, on=["district_key", "season_key"], how="inner").round(2)
+        if not ds_merged.empty:
+            district_joined = ds_merged[
+                ["district", "season", "records", "yield_per_ha", "rainfall_mm", "temperature_c", "soil_ph", "nitrogen_kg_ha"]
+            ].to_dict(orient="records")
+            y = ds_merged["yield_per_ha"].to_numpy(dtype=float)
+            if len(ds_merged) >= 3:
+                soil_ph_corr = _safe_pearson(ds_merged["soil_ph"].to_numpy(dtype=float), y)
+                nitrogen_corr = _safe_pearson(ds_merged["nitrogen_kg_ha"].to_numpy(dtype=float), y)
+                rain_x = ds_merged["rainfall_mm"].to_numpy(dtype=float)
+                temp_x = ds_merged["temperature_c"].to_numpy(dtype=float)
+                design = np.column_stack([np.ones(len(y)), rain_x, temp_x])
+                coeffs, *_ = np.linalg.lstsq(design, y, rcond=None)
+                preds = design @ coeffs
+                ss_tot = float(np.sum((y - np.mean(y)) ** 2))
+                ss_res = float(np.sum((y - preds) ** 2))
+                r_sq = round(1.0 - (ss_res / ss_tot), 3) if ss_tot > 0 else 0.0
+                sensitivity = {
+                    "sample_pairs": len(ds_merged),
+                    "rain_slope_kg_per_mm": round(float(coeffs[1]), 2),
+                    "temp_slope_kg_per_c": round(float(coeffs[2]), 2),
+                    "r_squared": max(0.0, r_sq),
+                }
 
     return {
         "rainfall_yield_corr": rain_corr,
         "temp_yield_corr": temp_corr,
+        "soil_ph_yield_corr": soil_ph_corr,
+        "nitrogen_yield_corr": nitrogen_corr,
         "joined_seasons": merged.to_dict(orient="records"),
+        "district_season_joined": district_joined,
+        "yield_sensitivity": sensitivity,
     }
