@@ -7,9 +7,11 @@ from analysis import (
     analyze_market_prices,
     analyze_weather_and_soil,
     correlate_weather_with_yield,
+    recommend_crops_for_districts,
 )
 from reports import (
     build_crop_wise_report,
+    build_intelligence_report,
     build_market_wise_report,
     build_season_wise_report,
     generate_matplotlib_charts,
@@ -41,6 +43,7 @@ def run_cli() -> None:
         print("6. NumPy & Pandas Analytics")
         print("7. Generate Crop/Season/Market Reports & Charts")
         print("8. Sync & Inspect CSV, JSON, Text, and Binary Files")
+        print("9. Smart Crop Suitability, NPK & Mandi Arbitrage Advisor")
         print("0. Exit")
 
         choice = input("Select option: ").strip()
@@ -143,6 +146,19 @@ def run_cli() -> None:
             pprint(paths)
             print("\nStruct Binary Market Preview (first 3):")
             pprint(dm.read_binary_market_preview()[:3])
+
+        elif choice == "9":
+            print("\n--- Smart Crop Suitability & Soil NPK Advisor ---")
+            advisor = recommend_crops_for_districts(
+                dm.crops, dm.weather_soil, dm.market_prices, dm.cultivations
+            )
+            pprint(advisor["soil_health"])
+            print("\nTop 5 District-Crop Recommendations:")
+            pprint(advisor["recommendations"][:5])
+            print("\n--- Mandi Arbitrage & Weather Risk Alerts ---")
+            intel = build_intelligence_report(dm)
+            pprint(intel["arbitrage_opportunities"])
+            pprint(intel["weather_alerts"])
 
         elif choice == "0":
             print("Exiting Smart Agriculture System.")
