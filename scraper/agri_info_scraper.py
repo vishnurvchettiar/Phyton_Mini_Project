@@ -76,3 +76,64 @@ def fetch_agri_advisories(source_url: str | None = None) -> dict:
         "source": "bs4-advisory-feed",
         "data": advisories,
     }
+
+
+def build_dynamic_advisories(
+    base_advisories: list[dict],
+    weather_feed: dict | None = None,
+    weather_analysis: dict | None = None,
+    crop_recommendations: list[dict] | None = None,
+) -> list[dict]:
+    """Merge BS4 advisories with live weather alerts, soil pH/NPK diagnostics, and crop advice."""
+    combined = [dict(item) for item in base_advisories]
+    seen_titles = {item.get("title", "").lower() for item in combined}
+
+    for alert in (weather_feed or {}).get("alerts", []):
+        title = f"{alert['district']}: {alert['type']}"
+        if title.lower() not in seen_titles:
+            combined.append(
+                {
+                    "title": title,
+                    "season": alert.get("level", "Live Weather"),
+                    "summary": alert["recommendation"],
+                }
+            )
+            seen_titles.add(title.lower())
+
+    for dist in (weather_analysis or {}).get("by_district", []):
+        status = dist.get("soil_status", "")
+        if status in {"Acidic", "Alkaline"}:
+            title = f"{dist['district']} Soil Correction ({status})"
+            if title.lower() not in seen_titles:
+                action = (
+                    "apply agricultural lime before sowing to raise pH toward 6.5"
+                    if status == "Acidic"
+                    else "incorporate gypsum and organic compost to buffer high pH"
+                )
+                combined.append(
+                    {
+                        "title": title,
+                        "season": "Soil Health",
+                        "summary": (
+                            f"Average soil pH in {dist['district']} is {dist['avg_soil_ph']} ({status}); {action}."
+                        ),
+                    }
+                )
+                seen_titles.add(title.lower())
+
+    if crop_recommendations:
+        top = crop_recommendations[0]
+        title = f"Top Suitability Pick: {top['crop_name']} ({top['district']})"
+        if title.lower() not in seen_titles:
+            combined.append(
+                {
+                    "title": title,
+                    "season": f"Score {top['suitability_score']}/100",
+                    "summary": (
+                        f"{top['crop_name']} scores {top['suitability_score']}/100 in {top['district']} "
+                        f"({top['soil_diagnosis']}). {top['fertilizer_advice']}"
+                    ),
+                }
+            )
+
+    return combined
