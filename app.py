@@ -1,6 +1,7 @@
 """Flask Web Application Entry Point (Render Start Command: gunicorn app:app)."""
 
 import io
+import json
 import os
 import smtplib
 import threading
@@ -28,15 +29,24 @@ from analysis import (
     analyze_crop_yields,
     analyze_market_prices,
     analyze_weather_and_soil,
+    assess_soil_npk,
     correlate_weather_with_yield,
+    recommend_crops_for_districts,
 )
 from reports import (
     build_crop_wise_report,
+    build_intelligence_report,
     build_market_wise_report,
     build_season_wise_report,
+    chart_filenames,
     generate_matplotlib_charts,
 )
-from scraper import fetch_agri_advisories, fetch_live_weather, fetch_market_prices
+from scraper import (
+    build_dynamic_advisories,
+    fetch_agri_advisories,
+    fetch_live_weather,
+    fetch_market_prices,
+)
 from storage import AgriDataManager
 from validators import ValidationError
 
@@ -173,19 +183,23 @@ def _build_bootstrap_payload(
     yield_summary = analyze_crop_yields(data_manager.cultivations, data_manager.crops)
     weather_stats = analyze_weather_and_soil(data_manager.weather_soil)
     correlation = correlate_weather_with_yield(
-        data_manager.cultivations, data_manager.weather_soil
+        data_manager.cultivations, data_manager.weather_soil, farmers=data_manager.farmers
     )
-    market_summary = analyze_market_prices(data_manager.market_prices)
+    market_summary = analyze_market_prices(
+        data_manager.market_prices, stock_by_crop=data_manager.inventory.stock_by_crop
+    )
     weather_feed = fetch_live_weather(force_refresh=False)
     advisories = fetch_agri_advisories()
+    advisor = recommend_crops_for_districts(
+        data_manager.crops,
+        data_manager.weather_soil,
+        data_manager.market_prices,
+        data_manager.cultivations,
+    )
     charts = (
-        generate_matplotlib_charts(data_manager)
+        generate_matplotlib_charts(data_manager, scope="admin")
         if include_charts
-        else {
-            "crop_chart": "charts/crop_yield_chart.png",
-            "season_chart": "charts/season_production_chart.png",
-            "market_chart": "charts/market_price_chart.png",
-        }
+        else chart_filenames("admin")
     )
 
     payload = {
@@ -219,12 +233,19 @@ def _build_bootstrap_payload(
         "inventory": data_manager.inventory.snapshot(),
         "recommendations": market_summary["recommendations"],
         "weather_feed": weather_feed,
-        "advisories": advisories["data"],
+        "advisories": build_dynamic_advisories(
+            advisories["data"],
+            weather_feed=weather_feed,
+            weather_analysis=weather_stats,
+            crop_recommendations=advisor["recommendations"],
+        ),
         "analytics": {
             "yield_data": yield_summary,
             "weather_data": weather_stats,
             "correlation": correlation,
             "market_data": market_summary,
+            "soil_health": advisor["soil_health"],
+            "crop_recommendations": advisor["recommendations"][:12],
         },
         "reports": {
             "crop_report": build_crop_wise_report(data_manager),
@@ -288,12 +309,24 @@ def _build_bootstrap_payload(
             }
         )
         own_report_manager = SimpleNamespace(
+            farmers=own_farmers,
             cultivations=own_cultivations,
             crops=data_manager.crops,
             weather_soil=own_weather,
             market_prices=data_manager.market_prices,
             inventory=own_inventory,
         )
+        own_weather_stats = analyze_weather_and_soil(own_weather)
+        own_market_summary = analyze_market_prices(
+            data_manager.market_prices, stock_by_crop=own_inventory.stock_by_crop
+        )
+        own_advisor = recommend_crops_for_districts(
+            data_manager.crops,
+            own_weather,
+            data_manager.market_prices,
+            own_cultivations,
+        )
+        client_scope = f"client_{farmer_id or user['user_id']}"
         payload["farmers"] = [item.to_dict() for item in own_farmers]
         payload["lands"] = [item.to_dict() for item in own_lands]
         payload["cultivations"] = [
@@ -302,15 +335,28 @@ def _build_bootstrap_payload(
         ]
         payload["weather_soil"] = [item.to_dict() for item in own_weather]
         payload["kpis"] = own_yield_summary["kpis"]
-        payload["analytics"]["yield_data"] = own_yield_summary
-        payload["analytics"]["weather_data"] = analyze_weather_and_soil(own_weather)
-        payload["analytics"]["correlation"] = correlate_weather_with_yield(
-            own_cultivations, own_weather
+        payload["recommendations"] = own_market_summary["recommendations"]
+        payload["advisories"] = build_dynamic_advisories(
+            advisories["data"],
+            weather_feed=weather_feed,
+            weather_analysis=own_weather_stats,
+            crop_recommendations=own_advisor["recommendations"],
         )
+        payload["analytics"]["yield_data"] = own_yield_summary
+        payload["analytics"]["weather_data"] = own_weather_stats
+        payload["analytics"]["market_data"] = own_market_summary
+        payload["analytics"]["correlation"] = correlate_weather_with_yield(
+            own_cultivations, own_weather, farmers=own_farmers
+        )
+        payload["analytics"]["soil_health"] = own_advisor["soil_health"]
+        payload["analytics"]["crop_recommendations"] = own_advisor["recommendations"][:12]
         payload["reports"]["crop_report"] = build_crop_wise_report(own_report_manager)
         payload["reports"]["season_report"] = build_season_wise_report(own_report_manager)
-        if include_charts:
-            payload["reports"]["charts"] = generate_matplotlib_charts(own_report_manager)
+        payload["reports"]["charts"] = (
+            generate_matplotlib_charts(own_report_manager, scope=client_scope)
+            if include_charts
+            else chart_filenames(client_scope)
+        )
         payload["counts"].update(
             farmers=len(own_farmers),
             lands=len(own_lands),
@@ -485,17 +531,20 @@ def crops_page():
                     "success",
                 )
             elif action == "enqueue_dispatch":
-                order = data_manager.inventory.enqueue_dispatch(
+                owner = _current_user()
+                order = data_manager.enqueue_dispatch(
                     order_id=request.form.get("order_id", ""),
                     crop_code=request.form.get("crop_code", ""),
                     market_name=request.form.get("market_name", ""),
                     quantity_kg=float(request.form.get("quantity_kg", 0)),
+                    owner=owner,
                 )
                 data_manager.log_activity(
-                    _current_user()["name"],
+                    owner["name"],
                     f"Booked {order.order_id}: {order.quantity_kg} kg {order.crop_code} -> {order.market_name}",
                     category="Booking",
                     status="Pending",
+                    metadata={"order_id": order.order_id, "owner_id": owner["user_id"]},
                 )
                 flash(
                     f"Queued dispatch {order.order_id} ({order.quantity_kg} kg -> {order.market_name}).",
@@ -663,8 +712,54 @@ def download_format(fmt: str):
         return send_file(config.PICKLE_DATA_FILE, as_attachment=True)
     if fmt == "bin":
         return send_file(config.STRUCT_MARKET_FILE, as_attachment=True)
+    if fmt == "intelligence":
+        scope_dm = _scoped_data_manager(_current_user())
+        report = build_intelligence_report(scope_dm)
+        mem = io.BytesIO(json.dumps(report, indent=2, ensure_ascii=False).encode("utf-8"))
+        mem.seek(0)
+        return send_file(
+            mem,
+            mimetype="application/json",
+            as_attachment=True,
+            download_name="agri_intelligence_report.json",
+        )
 
     return jsonify({"error": f"Unsupported format '{fmt}'."}), 400
+
+
+def _scoped_data_manager(user: dict | None):
+    """Return full data_manager for admins or a tenant-filtered namespace for clients."""
+    if not user or user.get("role") == "admin":
+        return data_manager
+    farmer_id = user.get("farmer_id", "")
+    own_farmers = [item for item in data_manager.farmers if item.farmer_id == farmer_id]
+    own_cultivations = [item for item in data_manager.cultivations if item.farmer_id == farmer_id]
+    own_districts = {item.district.casefold() for item in own_farmers}
+    own_weather = [
+        item for item in data_manager.weather_soil if item.district.casefold() in own_districts
+    ]
+    own_stock = {
+        code: max(
+            0.0,
+            sum(float(c.yield_kg) for c in own_cultivations if c.crop_code == code)
+            - sum(
+                float(o.get("quantity_kg", 0))
+                for o in data_manager.dispatch_orders
+                if o.get("owner_id") == user["user_id"]
+                and o.get("status") in {"Pending", "Approved", "Dispatched"}
+                and o.get("crop_code") == code
+            ),
+        )
+        for code in {c.crop_code for c in own_cultivations}
+    }
+    return SimpleNamespace(
+        farmers=own_farmers,
+        crops=data_manager.crops,
+        cultivations=own_cultivations,
+        weather_soil=own_weather,
+        market_prices=data_manager.market_prices,
+        inventory=SimpleNamespace(stock_by_crop=own_stock),
+    )
 
 
 @app.route("/api/summary")
@@ -941,6 +1036,32 @@ def api_add_farmer():
         return jsonify({"ok": False, "error": str(exc)}), 400
 
 
+@app.route("/api/farmers/<farmer_id>", methods=["PUT", "PATCH"])
+@_require_login_api
+def api_update_farmer(farmer_id: str):
+    """Update a farmer profile (owner client or admin)."""
+    if not _client_owns_farmer(farmer_id):
+        return jsonify({"ok": False, "error": "This account can only manage its linked farmer profile."}), 403
+    payload = request.get_json(silent=True) or {}
+    try:
+        farmer = data_manager.update_farmer(farmer_id, payload)
+        data_manager.log_activity(
+            f"{farmer.name} ({farmer.farmer_id})",
+            f"Updated farmer profile ({farmer.district}, {farmer.state})",
+            category="Farmer",
+            status="Synced",
+        )
+        return jsonify(
+            {
+                "ok": True,
+                "message": f"Farmer {farmer.farmer_id} updated across all 4 formats.",
+                "state": _build_bootstrap_payload(),
+            }
+        )
+    except ValidationError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+
+
 @app.route("/api/lands", methods=["POST"])
 @_require_login_api
 def api_add_land():
@@ -1084,24 +1205,37 @@ def api_add_market_price():
 def api_scrape_market_prices():
     payload = request.get_json(silent=True) or {}
     custom_url = str(payload.get("source_url", "")).strip() or None
-    scraped = fetch_market_prices(source_url=custom_url, force_refresh=True)
-    added = 0
-    for item in scraped["data"]:
-        try:
-            data_manager.add_market_price(item)
-            added += 1
-        except ValidationError:
-            continue
+    try:
+        scraped = fetch_market_prices(source_url=custom_url, force_refresh=True)
+    except Exception:
+        app.logger.exception("API market price scrape failed")
+        return jsonify({"ok": False, "error": "Market price extraction failed unexpectedly."}), 500
+
+    counts = data_manager.upsert_scraped_market_prices(scraped["data"])
+    added = counts["added"]
+    updated = counts["updated"]
     data_manager.log_activity(
         _current_user()["name"],
-        f"Extracted {len(scraped['data'])} prices from {scraped['source']} ({added} new)",
+        f"Extracted {len(scraped['data'])} prices from {scraped['source']} ({added} new, {updated} updated)",
         category="Market",
-        status="Synced",
+        status="Synced" if (added or updated) else "Active",
     )
+    if scraped.get("fallback"):
+        msg = (
+            f"{scraped.get('message', 'Custom URL unavailable.')} "
+            f"Imported {added} new and updated {updated} sample-feed records instead."
+        )
+    else:
+        msg = (
+            f"Extracted {len(scraped['data'])} prices from '{scraped['source']}' "
+            f"({added} new, {updated} updated)."
+        )
     return jsonify(
         {
             "ok": True,
-            "message": f"Extracted {len(scraped['data'])} prices from '{scraped['source']}' ({added} new added).",
+            "message": msg,
+            "fallback": bool(scraped.get("fallback")),
+            "counts": counts,
             "state": _build_bootstrap_payload(),
         }
     )
@@ -1168,10 +1302,36 @@ def api_process_dispatch():
         return jsonify({"ok": False, "error": str(exc)}), 409
 
 
+@app.route("/api/inventory/dispatch/<order_id>/cancel", methods=["POST"])
+@_require_login_api
+def api_cancel_dispatch(order_id: str):
+    """Allow owner client (or admin) to cancel a pending dispatch order and release stock."""
+    owner = _current_user()
+    try:
+        cancelled = data_manager.cancel_dispatch(order_id, owner)
+        data_manager.log_activity(
+            owner["name"],
+            f"Cancelled dispatch {cancelled['order_id']} ({cancelled['quantity_kg']} kg {cancelled['crop_code']})",
+            category="Booking",
+            status="Cancelled",
+        )
+        return jsonify(
+            {
+                "ok": True,
+                "message": f"Cancelled dispatch {cancelled['order_id']}.",
+                "state": _build_bootstrap_payload(),
+            }
+        )
+    except PermissionError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 403
+    except ValueError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+
+
 @app.route("/api/inventory/undo", methods=["POST"])
 @_require_admin_api
 def api_undo_inventory():
-    reverted = data_manager.inventory.undo_last_transaction()
+    reverted = data_manager.undo_last_transaction()
     if not reverted:
         return jsonify(
             {
@@ -1210,6 +1370,86 @@ def api_approve_activity(activity_id: str):
             "state": _build_bootstrap_payload(include_charts=True),
         }
     )
+
+
+@app.route("/api/admin/activity/<activity_id>/reject", methods=["POST"])
+@_require_admin_api
+def api_reject_activity(activity_id: str):
+    payload = request.get_json(silent=True) or {}
+    reason = str(payload.get("reason", ""))
+    item = data_manager.reject_activity(activity_id, reason=reason)
+    if not item:
+        return jsonify(
+            {"ok": False, "error": f"Pending activity {activity_id} not found."}
+        ), 404
+    return jsonify(
+        {
+            "ok": True,
+            "message": f"Rejected {activity_id} ({item['actor']}).",
+            "state": _build_bootstrap_payload(include_charts=True),
+        }
+    )
+
+
+# ---------------- Smart Agriculture Intelligence Endpoints ----------------
+
+
+@app.route("/api/intelligence/crop-advisor")
+@_require_login_api
+def api_intelligence_crop_advisor():
+    """Return soil NPK fertility diagnostics and crop suitability scores."""
+    scope_dm = _scoped_data_manager(_current_user())
+    season = request.args.get("season", "").strip() or None
+    result = recommend_crops_for_districts(
+        scope_dm.crops,
+        scope_dm.weather_soil,
+        scope_dm.market_prices,
+        scope_dm.cultivations,
+        target_season=season,
+    )
+    return jsonify({"ok": True, **result})
+
+
+@app.route("/api/intelligence/arbitrage")
+@_require_login_api
+def api_intelligence_arbitrage():
+    """Return inter-mandi arbitrage opportunities and sell/hold signals."""
+    scope_dm = _scoped_data_manager(_current_user())
+    market_data = analyze_market_prices(
+        scope_dm.market_prices, stock_by_crop=scope_dm.inventory.stock_by_crop
+    )
+    return jsonify(
+        {
+            "ok": True,
+            "arbitrage": market_data["arbitrage"],
+            "signals": market_data["recommendations"],
+        }
+    )
+
+
+@app.route("/api/intelligence/weather-risk")
+@_require_login_api
+def api_intelligence_weather_risk():
+    """Return live weather telemetry, 3-day outlook, and agrometeorological risk alerts."""
+    feed = fetch_live_weather(force_refresh=False)
+    scope_dm = _scoped_data_manager(_current_user())
+    return jsonify(
+        {
+            "ok": True,
+            "source": feed.get("source"),
+            "alerts": feed.get("alerts", []),
+            "hubs": feed.get("data", []),
+            "soil_health": assess_soil_npk(scope_dm.weather_soil),
+        }
+    )
+
+
+@app.route("/api/intelligence/summary")
+@_require_login_api
+def api_intelligence_summary():
+    """Return unified executive agronomic & market intelligence snapshot."""
+    scope_dm = _scoped_data_manager(_current_user())
+    return jsonify({"ok": True, **build_intelligence_report(scope_dm)})
 
 
 @app.route("/api/admin/sync", methods=["POST"])
