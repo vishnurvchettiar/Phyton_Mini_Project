@@ -150,6 +150,7 @@ class CropInventoryManager:
         self.transaction_stack.append(
             {
                 "action": "DISPATCH",
+                "order_id": order.order_id,
                 "crop_code": order.crop_code,
                 "quantity_kg": order.quantity_kg,
                 "note": f"Dispatched {order.order_id} to {order.market_name}",
