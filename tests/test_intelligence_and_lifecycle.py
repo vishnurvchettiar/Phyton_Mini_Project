@@ -42,6 +42,7 @@ def _isolated_manager(tmp_path, monkeypatch):
 def test_ssrf_url_guard_and_weather_alerts():
     assert is_safe_public_url("https://api.open-meteo.com/v1/forecast")
     assert not is_safe_public_url("http://127.0.0.1:5000/admin")
+    assert not is_safe_public_url("http://[::ffff:127.0.0.1]/admin")
     assert not is_safe_public_url("http://169.254.169.254/latest/meta-data/")
     assert not is_safe_public_url("http://localhost/internal")
     assert not is_safe_public_url("file:///etc/passwd")
@@ -192,6 +193,7 @@ def test_dispatch_cancel_reject_persistent_undo_and_intelligence_apis(tmp_path, 
             "/api/intelligence/arbitrage",
             "/api/intelligence/weather-risk",
             "/api/intelligence/summary",
+            "/api/dispatch-updates",
             "/download/intelligence",
         ):
             resp = client.get(endpoint)
