@@ -9,3 +9,8 @@ PRC-5007,SOYB-104,Soybean,Indore Mandi,Madhya Pradesh,4820.0,195.0,2026-03-28,se
 PRC-5008,SOYB-104,Soybean,Latur APMC,Maharashtra,4950.0,150.0,2026-03-28,seed
 PRC-5009,ONIN-105,Onion,Lasalgaon APMC,Maharashtra,2740.0,410.0,2026-03-28,seed
 PRC-5010,ONIN-105,Onion,Pimpalgaon Mandi,Maharashtra,2610.0,295.0,2026-03-28,seed
+PRC-9001,RIC-101,Paddy (Rice),Thanjavur Mandi,Tamil Nadu,2340.0,145.5,2026-12-06,bs4-sample-feed
+PRC-9002,WHT-102,Wheat,Khanna Mandi,Punjab,2425.0,210.0,2026-12-06,bs4-sample-feed
+PRC-9003,MAIZ-103,Maize,Davangere APMC,Karnataka,2190.0,98.4,2026-12-06,bs4-sample-feed
+PRC-9004,SOYB-104,Soybean,Indore Mandi,Madhya Pradesh,4780.0,162.0,2026-12-06,bs4-sample-feed
+PRC-9005,ONIN-105,Onion,Lasalgaon APMC,Maharashtra,2650.0,310.0,2026-12-06,bs4-sample-feed
