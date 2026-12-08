@@ -15,7 +15,16 @@ import config
 USER_AGENT = "SmartAgriMiniProjectBot/1.0 (+educational-academic-project)"
 
 
+_NAT64_PREFIX = ipaddress.IPv6Network("64:ff9b::/96")
+
+
 def _is_disallowed_ip(ip_obj: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    if isinstance(ip_obj, ipaddress.IPv6Address):
+        if ip_obj.ipv4_mapped is not None:
+            return _is_disallowed_ip(ip_obj.ipv4_mapped)
+        if ip_obj in _NAT64_PREFIX:
+            embedded_v4 = ipaddress.IPv4Address(int(ip_obj) & 0xFFFFFFFF)
+            return _is_disallowed_ip(embedded_v4)
     return (
         ip_obj.is_private
         or ip_obj.is_loopback
