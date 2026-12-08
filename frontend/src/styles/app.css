@@ -834,6 +834,11 @@ th {
   color: #fff;
 }
 
+.toast-info {
+  background: var(--violet-bright);
+  color: #fff;
+}
+
 .modal-overlay {
   position: fixed;
   inset: 0;

@@ -908,6 +908,24 @@ def api_bootstrap():
     return jsonify(_build_bootstrap_payload(include_charts=include_charts))
 
 
+@app.route("/api/dispatch-updates")
+@_require_login_api
+def api_dispatch_updates():
+    """Return only dispatches visible to the signed-in dashboard for live polling."""
+    user = _current_user()
+    if user.get("role") == "admin":
+        dispatches = data_manager.dispatch_orders
+    else:
+        dispatches = [
+            item
+            for item in data_manager.dispatch_orders
+            if item.get("owner_id") == user.get("user_id")
+        ]
+    response = jsonify({"dispatches": dispatches})
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 @app.route("/api/farmers", methods=["POST"])
 @_require_login_api
 def api_add_farmer():

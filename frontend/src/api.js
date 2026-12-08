@@ -18,3 +18,11 @@ export async function fetchBootstrap(withCharts = false) {
   }
   return res.json();
 }
+
+export async function fetchDispatchUpdates() {
+  const res = await fetch("/api/dispatch-updates", { cache: "no-store" });
+  if (!res.ok) {
+    throw new Error(`Failed to load dispatch updates (${res.status})`);
+  }
+  return res.json();
+}

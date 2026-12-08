@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from "react";
-import { fetchBootstrap, postJson } from "./api.js";
+import React, { useEffect, useRef, useState } from "react";
+import { fetchBootstrap, fetchDispatchUpdates, postJson } from "./api.js";
 import AdminDashboard from "./components/AdminDashboard.jsx";
 import ClientPortal from "./components/ClientPortal.jsx";
 import LoginPage from "./components/LoginPage.jsx";
@@ -13,6 +13,7 @@ export default function App({ initialState }) {
   );
   const [toast, setToast] = useState(null);
   const [advisory, setAdvisory] = useState(null);
+  const notifyRef = useRef(null);
 
   useEffect(() => {
     const onPopState = () => {
@@ -36,6 +37,84 @@ export default function App({ initialState }) {
       setToast((cur) => (cur?.text === text ? null : cur));
     }, 3200);
   }
+
+  notifyRef.current = notify;
+
+  useEffect(() => {
+    const user = data?.user;
+    const isDashboard = route.startsWith("/admin") || route.startsWith("/dashboard");
+    if (!user || !isDashboard) return undefined;
+
+    let disposed = false;
+    let inFlight = false;
+    let hasBaseline = true;
+    let previousOrders = new Map(
+      (data.dispatches || []).map((order) => [order.order_id, order])
+    );
+
+    async function refreshDispatches() {
+      if (disposed || inFlight || document.hidden) return;
+      inFlight = true;
+      try {
+        const updates = await fetchDispatchUpdates();
+        if (disposed) return;
+
+        const nextOrders = new Map(
+          (updates.dispatches || []).map((order) => [order.order_id, order])
+        );
+        const changed = nextOrders.size !== previousOrders.size || [...nextOrders].some(
+          ([id, order]) => {
+            const previous = previousOrders.get(id);
+            return !previous || previous.status !== order.status ||
+              previous.dispatched_at !== order.dispatched_at;
+          }
+        );
+
+        if (hasBaseline && changed) {
+          for (const [id, order] of nextOrders) {
+            const previous = previousOrders.get(id);
+            if (user.role === "admin" && !previous) {
+              notifyRef.current?.(
+                `New dispatch request ${id} from ${order.owner_name || "a client"}.`,
+                "info"
+              );
+            } else if (
+              user.role !== "admin" &&
+              previous && previous.status !== "Dispatched" && order.status === "Dispatched"
+            ) {
+              notifyRef.current?.(
+                `Dispatch ${id} has been dispatched.`,
+                "ok"
+              );
+            }
+          }
+
+          try {
+            const refreshed = await fetchBootstrap(false);
+            if (!disposed) setData(refreshed);
+          } catch {
+            // Keep the latest lightweight dispatch snapshot; a later poll retries.
+          }
+        }
+
+        previousOrders = nextOrders;
+        hasBaseline = true;
+      } catch {
+        // A transient network or expired-session error is retried on the next poll.
+      } finally {
+        inFlight = false;
+      }
+    }
+
+    refreshDispatches();
+    const timer = window.setInterval(refreshDispatches, 5000);
+    document.addEventListener("visibilitychange", refreshDispatches);
+    return () => {
+      disposed = true;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refreshDispatches);
+    };
+  }, [data?.user?.user_id, data?.user?.role, route]);
 
   function navigate(nextPath) {
     if (nextPath !== route) {
@@ -194,7 +273,9 @@ export default function App({ initialState }) {
 
       {toast && (
         <div
-          className={`toast-banner anim-rise ${toast.kind === "err" ? "toast-err" : "toast-ok"}`}
+          className={`toast-banner anim-rise ${
+            toast.kind === "err" ? "toast-err" : toast.kind === "info" ? "toast-info" : "toast-ok"
+          }`}
           role="status"
         >
           <span>{toast.text}</span>
