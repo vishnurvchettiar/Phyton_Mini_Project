@@ -41,6 +41,13 @@ export default function AdminDashboard({
     });
   }, [data.client_activity, clientFilter, search]);
 
+  const dispatchQueue = data.inventory?.dispatch_queue || [];
+  const nextDispatch = dispatchQueue[0];
+  const nextDispatchRecord = nextDispatch
+    ? (data.dispatches || []).find((order) => order.order_id === nextDispatch.order_id)
+    : null;
+  const nextDispatchApproved = nextDispatchRecord?.status === "Approved";
+
   const navTabs = [
     { id: "overview", label: "All System Overview", badge: null },
     {
@@ -467,16 +474,56 @@ export default function AdminDashboard({
                   </button>
                   <button
                     type="button"
-                    disabled={busy}
+                    disabled={busy || !nextDispatchApproved}
                     className="btn-shine btn-emerald"
                     onClick={() =>
                       runAdminAction(() => postJson("/api/inventory/process-dispatch", {}))
                     }
                   >
-                    Dispatch Next ({data.inventory?.dispatch_queue?.length || 0})
+                    {nextDispatchApproved
+                      ? `Dispatch Next (${dispatchQueue.length})`
+                      : nextDispatch
+                        ? "Approval required"
+                        : "Dispatch Next (0)"}
                   </button>
                 </div>
               </div>
+              {nextDispatch && !nextDispatchApproved && (
+                <div
+                  role="status"
+                  style={{
+                    display: "flex",
+                    flexWrap: "wrap",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: "0.6rem",
+                    padding: "0.7rem 0.85rem",
+                    marginBottom: "1rem",
+                    border: "1px solid rgba(225,170,70,0.35)",
+                    borderRadius: "12px",
+                    background: "rgba(225,170,70,0.08)",
+                    color: "var(--ink-muted)",
+                    fontSize: "0.84rem",
+                  }}
+                >
+                  <span>
+                    {nextDispatchRecord?.status === "Pending"
+                      ? `${nextDispatch.order_id} needs approval before it can ship.`
+                      : `Could not verify approval for ${nextDispatch.order_id}. Review the request before shipping.`}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn-shine btn-violet"
+                    style={{ padding: "0.4rem 0.8rem", fontSize: "0.76rem" }}
+                    onClick={() => {
+                      setClientFilter("Pending");
+                      setSection("clients");
+                    }}
+                  >
+                    Review approval →
+                  </button>
+                </div>
+              )}
 
               <div className="grid-2" style={{ marginBottom: 0 }}>
                 <div>
