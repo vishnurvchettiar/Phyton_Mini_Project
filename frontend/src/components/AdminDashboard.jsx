@@ -112,40 +112,6 @@ export default function AdminDashboard({
           </nav>
         </div>
 
-        <div
-          style={{
-            marginTop: "1.5rem",
-            padding: "0.85rem",
-            borderRadius: "14px",
-            background: "rgba(18, 58, 43, 0.45)",
-            border: "1px solid rgba(56, 198, 127, 0.25)",
-            fontSize: "0.78rem",
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", fontWeight: 700, color: "var(--emerald)" }}>
-            <span className="beacon-dot" />
-            Client Portal Connected
-          </div>
-          <div style={{ color: "var(--ink-muted)", marginTop: "0.25rem" }}>
-            {data.counts?.farmers} Farmers · {data.counts?.pending_dispatches} FIFO Orders
-          </div>
-          <button
-            type="button"
-            className="btn-shine btn-ghost"
-            style={{ width: "100%", marginTop: "0.7rem", padding: "0.45rem 0.75rem", fontSize: "0.76rem" }}
-            onClick={() => navigate("/")}
-          >
-            Public Website
-          </button>
-          <button
-            type="button"
-            className="btn-shine btn-ghost"
-            style={{ width: "100%", marginTop: "0.45rem", padding: "0.45rem 0.75rem", fontSize: "0.76rem" }}
-            onClick={onLogout}
-          >
-            Sign Out
-          </button>
-        </div>
       </aside>
 
       {/* Main Admin Workspace */}
