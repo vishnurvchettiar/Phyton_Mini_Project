@@ -1138,8 +1138,13 @@ export default function ClientPortal({
                     </div>
                   </div>
                   <div style={{ marginTop: "1rem" }}>
-                    <button type="submit" disabled={busy} aria-busy={busy} className="btn-shine btn-violet">
-                      {busy ? "Saving harvest…" : "Save Cultivation Record"}
+                    <button
+                      type="submit"
+                      disabled={busy || !data.farmers?.length || !data.lands?.length}
+                      aria-busy={busy}
+                      className="btn-shine btn-violet"
+                    >
+                      {busy ? "Saving harvest…" : !data.farmers?.length ? "Add farmer profile first" : !data.lands?.length ? "Add land parcel first" : "Save Cultivation Record"}
                     </button>
                   </div>
                 </form>
