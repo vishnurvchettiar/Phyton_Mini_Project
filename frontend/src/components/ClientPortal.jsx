@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { postJson } from "../api.js";
 
 export default function ClientPortal({
@@ -30,7 +30,7 @@ export default function ClientPortal({
   });
   const [landForm, setLandForm] = useState({
     land_id: "",
-    farmer_id: data.farmers?.[0]?.farmer_id || "FRM-1001",
+    farmer_id: data.farmers?.[0]?.farmer_id || "",
     area_hectares: "",
     soil_type: "",
     irrigation_type: "",
@@ -46,8 +46,8 @@ export default function ClientPortal({
   });
   const [culForm, setCulForm] = useState({
     record_id: "",
-    farmer_id: data.farmers?.[0]?.farmer_id || "FRM-1001",
-    land_id: data.lands?.[0]?.land_id || "LND-2001",
+    farmer_id: data.farmers?.[0]?.farmer_id || "",
+    land_id: data.lands?.[0]?.land_id || "",
     crop_code: data.crops?.[0]?.crop_code || "RIC-101",
     season: "Kharif",
     year: "2026",
@@ -86,6 +86,23 @@ export default function ClientPortal({
     recorded_date: "",
   });
   const [scrapeUrl, setScrapeUrl] = useState("");
+
+  useEffect(() => {
+    const farmerIds = new Set((data.farmers || []).map((farmer) => farmer.farmer_id));
+    const landIds = new Set((data.lands || []).map((land) => land.land_id));
+    const defaultFarmerId = data.farmers?.[0]?.farmer_id || "";
+    const defaultLandId = data.lands?.[0]?.land_id || "";
+
+    setLandForm((form) => ({
+      ...form,
+      farmer_id: farmerIds.has(form.farmer_id) ? form.farmer_id : defaultFarmerId,
+    }));
+    setCulForm((form) => ({
+      ...form,
+      farmer_id: farmerIds.has(form.farmer_id) ? form.farmer_id : defaultFarmerId,
+      land_id: landIds.has(form.land_id) ? form.land_id : defaultLandId,
+    }));
+  }, [data.farmers, data.lands]);
 
   const cropSeasonMap = useMemo(() => {
     const map = {};
@@ -249,6 +266,29 @@ export default function ClientPortal({
               <div className="overview-metric"><span className="metric-index">03</span><div><span className="metric-label">Average yield</span><strong>{data.kpis?.mean_yield_per_ha ?? 0} <small>kg/ha</small></strong><small>Leading crop · {data.kpis?.top_crop || "—"}</small></div><span className="metric-symbol" aria-hidden="true">⌁</span></div>
               <div className="overview-metric"><span className="metric-index">04</span><div><span className="metric-label">Dispatch requests</span><strong>{data.counts?.pending_dispatches ?? 0}</strong><small>Awaiting warehouse review</small></div><span className="metric-symbol" aria-hidden="true">◎</span></div>
             </section>
+
+            {!data.farmers?.length && (
+              <section className="dark-card" aria-labelledby="farm-setup-title" style={{ marginTop: "1rem" }}>
+                <h2 id="farm-setup-title" style={{ margin: "0 0 0.4rem" }}>Set up your farm workspace</h2>
+                <p style={{ margin: "0 0 1rem", color: "var(--ink-muted)", lineHeight: 1.6 }}>
+                  This account is not linked to a farmer profile yet. Add your own profile to see your land, harvest, and yield here. Farm records are private to each account.
+                </p>
+                <button type="button" className="btn-shine btn-emerald" onClick={() => navigate("/farmers")}>
+                  Add my farmer profile →
+                </button>
+              </section>
+            )}
+            {!!data.farmers?.length && !data.cultivations?.length && (
+              <section className="dark-card" aria-labelledby="harvest-setup-title" style={{ marginTop: "1rem" }}>
+                <h2 id="harvest-setup-title" style={{ margin: "0 0 0.4rem" }}>Your farm is linked</h2>
+                <p style={{ margin: "0 0 1rem", color: "var(--ink-muted)", lineHeight: 1.6 }}>
+                  No harvest records are linked to this profile yet. Add your land first, then log a cultivation to calculate production and average yield.
+                </p>
+                <button type="button" className="btn-shine btn-emerald" onClick={() => navigate(data.lands?.length ? "/crops" : "/farmers")}>
+                  {data.lands?.length ? "Log a harvest →" : "Map my land →"}
+                </button>
+              </section>
+            )}
 
             {/* Two-Row Edge-Faded Mandi Marquee */}
             <section className="marquee-wrap" aria-label="Live Mandi Ticker">
