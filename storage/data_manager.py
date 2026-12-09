@@ -89,6 +89,7 @@ class AgriDataManager:
         self.users: list[dict] = []
         self.inventory = CropInventoryManager()
         self._lock = threading.RLock()
+        self._persistence_batch = threading.local()
         if os.getenv("RENDER") == "true" and not config.MONGODB_URI:
             raise RuntimeError("Set MONGODB_URI in Render before deploying persistent data storage.")
         self.mongo_store = None
@@ -694,9 +695,32 @@ class AgriDataManager:
                 "binary_struct": str(config.STRUCT_MARKET_FILE),
             }
 
+    def begin_persistence_batch(self) -> None:
+        """Defer this request thread's Mongo writes until its response is ready."""
+        depth = getattr(self._persistence_batch, "depth", 0)
+        self._persistence_batch.depth = depth + 1
+
+    def end_persistence_batch(self) -> None:
+        """Flush one combined Mongo snapshot after the outer request batch."""
+        depth = getattr(self._persistence_batch, "depth", 0)
+        if depth <= 0:
+            return
+        depth -= 1
+        self._persistence_batch.depth = depth
+        if depth == 0 and getattr(self._persistence_batch, "dirty", False):
+            self._persistence_batch.dirty = False
+            try:
+                self._persist_mongo_state()
+            except Exception:
+                self._persistence_batch.dirty = True
+                raise
+
     def _persist_mongo_state(self) -> None:
         """Persist the complete current state to MongoDB when configured."""
         if not getattr(self, "mongo_store", None) or getattr(self, "_initializing", False):
+            return
+        if getattr(self._persistence_batch, "depth", 0) > 0:
+            self._persistence_batch.dirty = True
             return
         with self._lock:
             state = self.to_raw_dict()

@@ -58,6 +58,22 @@ data_manager = AgriDataManager()
 if not config.STRUCT_MARKET_FILE.exists() or not config.PICKLE_DATA_FILE.exists():
     data_manager.sync_all_formats()
 
+
+@app.before_request
+def _begin_persistence_batch():
+    data_manager.begin_persistence_batch()
+
+
+@app.after_request
+def _finish_persistence_batch(response):
+    try:
+        data_manager.end_persistence_batch()
+    except Exception:
+        app.logger.exception("MongoDB persistence failed while completing the request")
+        return jsonify({"ok": False, "error": "Unable to persist this change. Please retry."}), 503
+    return response
+
+
 _reset_request_lock = threading.Lock()
 _reset_request_times: dict[str, list[float]] = {}
 
