@@ -129,11 +129,12 @@ def _require_admin_api(fn):
 
 def _client_owns_farmer(farmer_id: str) -> bool:
     user = _current_user()
+    linked_farmer_id = str(user.get("farmer_id", "")).strip().upper() if user else ""
     return bool(
         user
         and (
             user.get("role") == "admin"
-            or (user.get("farmer_id") and user.get("farmer_id") == farmer_id.strip().upper())
+            or (linked_farmer_id and linked_farmer_id == farmer_id.strip().upper())
         )
     )
 
@@ -258,11 +259,18 @@ def _build_bootstrap_payload(
             },
         ]
     else:
-        farmer_id = user.get("farmer_id", "")
-        own_farmers = [item for item in data_manager.farmers if item.farmer_id == farmer_id]
-        own_lands = [item for item in data_manager.lands if item.farmer_id == farmer_id]
+        farmer_id = str(user.get("farmer_id", "")).strip().upper()
+        own_farmers = [
+            item for item in data_manager.farmers
+            if item.farmer_id.strip().upper() == farmer_id and farmer_id
+        ]
+        own_lands = [
+            item for item in data_manager.lands
+            if item.farmer_id.strip().upper() == farmer_id and farmer_id
+        ]
         own_cultivations = [
-            item for item in data_manager.cultivations if item.farmer_id == farmer_id
+            item for item in data_manager.cultivations
+            if item.farmer_id.strip().upper() == farmer_id and farmer_id
         ]
         own_districts = {item.district.casefold() for item in own_farmers}
         own_weather = [
