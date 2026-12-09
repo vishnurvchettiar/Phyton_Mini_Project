@@ -374,7 +374,7 @@ export default function ClientPortal({
                             runAction(() => postJson("/api/market-prices/scrape", {}))
                           }
                         >
-                          Sync BS4 Feed
+                        {busy ? "Refreshing market feed…" : "Sync BS4 Feed"}
                         </button>
                       </div>
                     </div>
@@ -581,7 +581,7 @@ export default function ClientPortal({
                         className="btn-shine btn-violet"
                         onClick={() => runAction(() => postJson("/api/weather/refresh", {}))}
                       >
-                        Refresh Open-Meteo
+                        {busy ? "Refreshing forecast…" : "Refresh Open-Meteo"}
                       </button>
                     </div>
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: "0.85rem" }}>
@@ -749,8 +749,8 @@ export default function ClientPortal({
                     </div>
                   </div>
                   <div style={{ marginTop: "1rem" }}>
-                    <button type="submit" disabled={busy} className="btn-shine btn-emerald">
-                      Add Farmer Profile
+                    <button type="submit" disabled={busy} aria-busy={busy} className="btn-shine btn-emerald">
+                      {busy ? "Saving farmer…" : "Add Farmer Profile"}
                     </button>
                   </div>
                 </form>
@@ -831,8 +831,8 @@ export default function ClientPortal({
                     </div>
                   </div>
                   <div style={{ marginTop: "1rem" }}>
-                    <button type="submit" disabled={busy} className="btn-shine btn-violet">
-                      Save Land Parcel
+                    <button type="submit" disabled={busy} aria-busy={busy} className="btn-shine btn-violet">
+                      {busy ? "Saving parcel…" : "Save Land Parcel"}
                     </button>
                   </div>
                 </form>
@@ -971,8 +971,8 @@ export default function ClientPortal({
                     </div>
                   </div>
                   <div style={{ marginTop: "1rem" }}>
-                    <button type="submit" disabled={busy} className="btn-shine btn-emerald">
-                      Add Crop
+                    <button type="submit" disabled={busy} aria-busy={busy} className="btn-shine btn-emerald">
+                      {busy ? "Saving crop…" : "Add Crop"}
                     </button>
                   </div>
                 </form>
@@ -1099,8 +1099,8 @@ export default function ClientPortal({
                     </div>
                   </div>
                   <div style={{ marginTop: "1rem" }}>
-                    <button type="submit" disabled={busy} className="btn-shine btn-violet">
-                      Save Cultivation Record
+                    <button type="submit" disabled={busy} aria-busy={busy} className="btn-shine btn-violet">
+                      {busy ? "Saving harvest…" : "Save Cultivation Record"}
                     </button>
                   </div>
                 </form>
@@ -1178,7 +1178,7 @@ export default function ClientPortal({
                     className="btn-shine btn-violet"
                     onClick={() => runAction(() => postJson("/api/weather/refresh", {}))}
                   >
-                    Refresh Open-Meteo
+                    {busy ? "Refreshing forecast…" : "Refresh Open-Meteo"}
                   </button>
                 </div>
                 <div className="table-wrap">
@@ -1293,8 +1293,8 @@ export default function ClientPortal({
                     </div>
                   </div>
                   <div style={{ marginTop: "1rem" }}>
-                    <button type="submit" disabled={busy} className="btn-shine btn-emerald">
-                      Save Observation
+                    <button type="submit" disabled={busy} aria-busy={busy} className="btn-shine btn-emerald">
+                      {busy ? "Saving observation…" : "Save Observation"}
                     </button>
                   </div>
                 </form>
@@ -1355,8 +1355,8 @@ export default function ClientPortal({
                       onChange={(e) => setScrapeUrl(e.target.value)}
                     />
                   </div>
-                  <button type="submit" disabled={busy} className="btn-shine btn-violet">
-                    Fetch &amp; Import Web Prices
+                  <button type="submit" disabled={busy} aria-busy={busy} className="btn-shine btn-violet">
+                    {busy ? "Fetching market prices…" : "Fetch &amp; Import Web Prices"}
                   </button>
                 </form>
               </div>
@@ -1451,8 +1451,8 @@ export default function ClientPortal({
                     </div>
                   </div>
                   <div style={{ marginTop: "1rem" }}>
-                    <button type="submit" disabled={busy} className="btn-shine btn-emerald">
-                      Save Market Price
+                    <button type="submit" disabled={busy} aria-busy={busy} className="btn-shine btn-emerald">
+                      {busy ? "Saving price…" : "Save Market Price"}
                     </button>
                   </div>
                 </form>
