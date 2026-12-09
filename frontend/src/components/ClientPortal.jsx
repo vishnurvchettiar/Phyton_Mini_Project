@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { postJson } from "../api.js";
+import { useAccessibleFieldLabels } from "../hooks/useAccessibleFieldLabels.js";
 
 export default function ClientPortal({
   data,
+  dispatchSyncStatus = "connecting",
   route,
   navigate,
   onStateUpdate,
@@ -10,6 +12,7 @@ export default function ClientPortal({
   onOpenAdvisory,
   onLogout,
 }) {
+  useAccessibleFieldLabels();
   const [folderTab, setFolderTab] = useState(0);
   const [seasonFilter, setSeasonFilter] = useState("All");
   const [search, setSearch] = useState("");
@@ -17,6 +20,7 @@ export default function ClientPortal({
   const [calcKg, setCalcKg] = useState(3000);
   const [reportTab, setReportTab] = useState("all");
   const [busy, setBusy] = useState(false);
+  const isAdmin = data.user?.role === "admin";
 
   // Forms state
   const [farmerForm, setFarmerForm] = useState({
@@ -193,6 +197,9 @@ export default function ClientPortal({
           </nav>
 
           <div style={{ display: "flex", gap: "0.55rem", flexWrap: "wrap" }}>
+            <span className={`tag ${dispatchSyncStatus === "connected" ? "tag-emerald" : "tag-amber"}`} role="status" aria-live="polite">
+              {dispatchSyncStatus === "connected" ? "Dispatch updates connected" : "Reconnecting to dispatch updates…"}
+            </span>
             {data.user?.role === "admin" && (
               <button
                 type="button"
@@ -236,14 +243,18 @@ export default function ClientPortal({
           <div className="anim-rise overview-page">
             <section className="overview-hero">
               <div className="overview-hero-copy">
-                <div className="overview-eyebrow"><span className="beacon-dot" /> FIELD BRIEFING <span className="overview-eyebrow-divider">/</span> LIVE OPERATIONS</div>
+                <div className="overview-eyebrow"><span className="beacon-dot" /> FIELD BRIEFING <span className="overview-eyebrow-divider">/</span> FARM OPERATIONS</div>
                 <h1>Good decisions<br />start <em>in the field.</em></h1>
                 <p>Harvest performance, local weather and the strongest mandi rates, together in one clear view.</p>
                 <div className="overview-hero-actions">
                   <button type="button" className="btn-shine btn-forest" onClick={() => navigate("/market-prices")}>Explore mandi rates <span aria-hidden="true">↗</span></button>
                   <button type="button" className="overview-text-link" onClick={() => navigate("/crops")}>Manage crop stock <span aria-hidden="true">→</span></button>
                 </div>
-                <div className="overview-live-note"><span className="beacon-dot" /> Data synced · {data.weather_feed?.source || "Live weather"}</div>
+                <div className="overview-live-note"><span className="beacon-dot" />
+                  {data.weather_feed?.source === "fallback-sample"
+                    ? "Sample weather · live feed unavailable"
+                    : `${data.weather_feed?.source || "Weather feed"}${data.weather_feed?.cached_at ? ` · updated ${new Date(data.weather_feed.cached_at).toLocaleString()}` : ""}`}
+                </div>
               </div>
               <aside className="field-weather-card" aria-label="Current field weather">
                 <div className="field-weather-top"><span>FIELD CONDITIONS</span><span className="weather-sun" aria-hidden="true">☀</span></div>
@@ -291,7 +302,7 @@ export default function ClientPortal({
             )}
 
             {/* Two-Row Edge-Faded Mandi Marquee */}
-            <section className="marquee-wrap" aria-label="Live Mandi Ticker">
+            <section className="marquee-wrap" aria-label="Saved Mandi Rates">
               <div className="marquee-track">
                 {[...(data.recommendations || []), ...(data.recommendations || []), ...(data.recommendations || [])].map(
                   (rec, idx) => (
@@ -341,10 +352,10 @@ export default function ClientPortal({
                     >
                       <div>
                         <h2 style={{ margin: 0, fontSize: "1.45rem" }}>
-                          Best Mandi Opportunities
+                          Highest Recorded Mandi Rates
                         </h2>
                         <p style={{ margin: "0.2rem 0 0", color: "var(--ink-dark-muted)", fontSize: "0.86rem" }}>
-                          Compare highest-paying markets by season or extract fresh rates via BeautifulSoup.
+                          Compare saved rates by season. Each rate includes its recorded date and source.
                         </p>
                       </div>
                       <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
@@ -365,7 +376,7 @@ export default function ClientPortal({
                             {s}
                           </button>
                         ))}
-                        <button
+                        {isAdmin && <button
                           type="button"
                           disabled={busy}
                           className="btn-shine btn-violet"
@@ -375,7 +386,7 @@ export default function ClientPortal({
                           }
                         >
                         {busy ? "Refreshing market feed…" : "Sync BS4 Feed"}
-                        </button>
+                        </button>}
                       </div>
                     </div>
 
@@ -410,6 +421,7 @@ export default function ClientPortal({
                               / quintal
                             </span>
                           </div>
+                          <div style={{ fontSize: "0.74rem", color: "var(--ink-dark-muted)" }}>{rec.recorded_date || "Date unavailable"} · {rec.source || "Source unavailable"}</div>
                         </div>
                       ))}
                     </div>
@@ -421,7 +433,7 @@ export default function ClientPortal({
                     <div className="paper-card">
                       <h3 style={{ margin: "0 0 0.35rem" }}>Harvest Revenue Estimator</h3>
                       <p style={{ margin: "0 0 0.9rem", fontSize: "0.82rem", color: "var(--ink-dark-muted)" }}>
-                        Estimate gross earnings at today’s highest-paying APMC mandi.
+                        Estimate gross earnings using the highest saved APMC rate; verify the current rate with the mandi before dispatch.
                       </p>
                       <div className="field" style={{ marginBottom: "0.85rem" }}>
                         <label>Select Crop</label>
@@ -569,9 +581,9 @@ export default function ClientPortal({
                       }}
                     >
                       <div>
-                        <h2 style={{ margin: 0, fontSize: "1.4rem" }}>Live Hub Weather &amp; Soil Health</h2>
+                        <h2 style={{ margin: 0, fontSize: "1.4rem" }}>Regional Weather &amp; Soil Health</h2>
                         <p style={{ margin: "0.2rem 0 0", fontSize: "0.84rem", color: "var(--ink-dark-muted)" }}>
-                          Source: {data.weather_feed?.source} · Average Soil pH:{" "}
+                          {data.weather_feed?.source === "fallback-sample" ? "Sample weather values · live feed unavailable" : `Source: ${data.weather_feed?.source || "Weather feed"}${data.weather_feed?.cached_at ? ` · updated ${new Date(data.weather_feed.cached_at).toLocaleString()}` : ""}`} · Average Soil pH:{" "}
                           {data.analytics?.weather_data?.overall?.mean_soil_ph}
                         </p>
                       </div>
@@ -603,11 +615,12 @@ export default function ClientPortal({
                 {folderTab === 3 && (
                   <div className="anim-rise">
                     <h2 style={{ margin: "0 0 0.25rem", fontSize: "1.4rem" }}>
-                      Agronomist Field Advisories
+                      Seasonal Crop Notes
                     </h2>
                     <p style={{ margin: "0 0 1rem", fontSize: "0.84rem", color: "var(--ink-dark-muted)" }}>
                       Click any advisory card to read full crop &amp; market guidance.
                     </p>
+                    {data.advisory_source === "bs4-advisory-feed" && <p className="tag tag-amber" role="note">Sample guidance for demonstration; confirm recommendations with a local agriculture officer.</p>}
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(250px, 1fr))", gap: "0.85rem" }}>
                       {(data.advisories || []).map((adv) => (
                         <div
@@ -635,8 +648,7 @@ export default function ClientPortal({
                 Grow smarter. Export verified records anytime.
               </h2>
               <p style={{ color: "#a7f3d0", maxWidth: 560, margin: "0.65rem auto 1.35rem", fontSize: "0.92rem" }}>
-                Inspect Matplotlib production charts, NumPy analytics, and synchronized CSV, JSON,
-                Text, Pickle, and Binary Struct downloads.
+                Review your farm analytics and export your own records without exposing another client’s data.
               </p>
               <div style={{ display: "flex", justifyContent: "center", gap: "0.7rem", flexWrap: "wrap" }}>
                 <button
@@ -647,8 +659,9 @@ export default function ClientPortal({
                   View Reports &amp; Charts →
                 </button>
                 <a className="btn-shine btn-ghost" href="/download/csv">
-                  Download CSV Bundle (.zip)
+                  Download My CSV Records
                 </a>
+                <a className="btn-shine btn-ghost" href="/download/json">Download My JSON Records</a>
               </div>
             </section>
           </div>
@@ -900,7 +913,7 @@ export default function ClientPortal({
               Manage crop catalog, log seasonal yields, and operate Dict, Set, LIFO Stack &amp; FIFO Queue.
             </p>
             <div className="grid-2">
-              <div className="dark-card">
+              {isAdmin ? <div className="dark-card">
                 <h3 style={{ marginTop: 0 }}>Add Crop Master</h3>
                 <form
                   onSubmit={(e) => {
@@ -976,7 +989,7 @@ export default function ClientPortal({
                     </button>
                   </div>
                 </form>
-              </div>
+              </div> : <div className="dark-card"><h3 style={{ marginTop: 0 }}>Crop Catalog</h3><p style={{ color: "var(--ink-muted)", marginBottom: 0 }}>The crop catalog is maintained by an administrator. Choose an existing crop when recording your harvest.</p></div>}
 
               <div className="dark-card">
                 <h3 style={{ marginTop: 0 }}>Log Cultivation &amp; Harvest</h3>
@@ -1166,12 +1179,12 @@ export default function ClientPortal({
           <div className="anim-rise">
             <h1 style={{ margin: "0 0 0.3rem" }}>Weather &amp; Soil NPK Telemetry</h1>
             <p style={{ color: "var(--ink-muted)", margin: "0 0 1.4rem" }}>
-              Live Open-Meteo hub conditions and district soil fertility observations.
+              Regional weather feed and district soil fertility observations. Sample values are identified when the live source is unavailable.
             </p>
             <div className="grid-2">
               <div className="dark-card">
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.85rem" }}>
-                  <h3 style={{ margin: 0 }}>Live Hub Weather</h3>
+                  <h3 style={{ margin: 0 }}>Regional Weather Snapshot</h3>
                   <button
                     type="button"
                     disabled={busy}
@@ -1201,7 +1214,7 @@ export default function ClientPortal({
                 </div>
               </div>
 
-              <div className="dark-card">
+              {isAdmin ? <div className="dark-card">
                 <h3 style={{ marginTop: 0 }}>Log Weather &amp; Soil Observation</h3>
                 <form
                   onSubmit={(e) => {
@@ -1298,7 +1311,7 @@ export default function ClientPortal({
                     </button>
                   </div>
                 </form>
-              </div>
+              </div> : <div className="dark-card"><h3 style={{ marginTop: 0 }}>Weather &amp; soil records</h3><p style={{ color: "var(--ink-muted)", marginBottom: 0 }}>You can view observations for your farm area. Ask an administrator to publish or correct shared weather and soil records.</p></div>}
             </div>
 
             <div className="dark-card">
@@ -1333,13 +1346,15 @@ export default function ClientPortal({
         {/* MARKET PRICES PAGE */}
         {route === "/market-prices" && (
           <div className="anim-rise">
-            <h1 style={{ margin: "0 0 0.3rem" }}>Mandi Prices &amp; BeautifulSoup Scraper</h1>
+            <h1 style={{ margin: "0 0 0.3rem" }}>Mandi Prices</h1>
             <p style={{ color: "var(--ink-muted)", margin: "0 0 1.4rem" }}>
-              Checks robots.txt before scraping HTML tables and persists verified market rates.
+              Review recorded rates and their sources. Rates may be stale; confirm with the mandi before booking a dispatch.
             </p>
             <div className="grid-2">
+              {!isAdmin && <div className="dark-card"><h3 style={{ marginTop: 0 }}>Market data is read-only</h3><p style={{ color: "var(--ink-muted)", marginBottom: 0 }}>Market prices are shared across client workspaces. An administrator verifies and publishes new rates.</p></div>}
+              {isAdmin && <>
               <div className="dark-card">
-                <h3 style={{ marginTop: 0 }}>Extract Market Prices (BS4)</h3>
+                      <h3 style={{ marginTop: 0 }}>Import Market Prices (BS4)</h3>
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
@@ -1347,10 +1362,10 @@ export default function ClientPortal({
                   }}
                 >
                   <div className="field" style={{ marginBottom: "1rem" }}>
-                    <label>Optional Permitted Source URL (blank = sample BS4 feed)</label>
+                    <label>Optional approved source URL (leave blank for demonstration data)</label>
                     <input
                       type="url"
-                      placeholder="https://example.org/permitted-mandi-table.html"
+                      placeholder="https://agmarknet.gov.in/..."
                       value={scrapeUrl}
                       onChange={(e) => setScrapeUrl(e.target.value)}
                     />
@@ -1457,6 +1472,7 @@ export default function ClientPortal({
                   </div>
                 </form>
               </div>
+              </>}
             </div>
 
             <div className="dark-card">
@@ -1580,14 +1596,12 @@ export default function ClientPortal({
               <div>
                 <h1 style={{ margin: 0 }}>Reports, Matplotlib Charts &amp; Exports</h1>
                 <p style={{ color: "var(--ink-muted)", margin: "0.2rem 0 0" }}>
-                  Download synchronized CSV, JSON, Text, Pickle, and 68-byte Struct Binary records.
+                  Download your farm-scoped CSV and JSON records.
                 </p>
               </div>
               <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
-                <a className="btn-shine btn-emerald" href="/download/csv">Export CSV (.zip)</a>
-                <a className="btn-shine btn-ghost" href="/download/json">JSON</a>
-                <a className="btn-shine btn-ghost" href="/download/txt">TXT</a>
-                <a className="btn-shine btn-violet" href="/download/bin">Binary (.bin)</a>
+                <a className="btn-shine btn-emerald" href="/download/csv">Export My CSV (.zip)</a>
+                <a className="btn-shine btn-ghost" href="/download/json">Export My JSON</a>
               </div>
             </div>
 
@@ -1607,18 +1621,18 @@ export default function ClientPortal({
             <div className="grid-2">
               <div className="dark-card">
                 <h3 style={{ marginTop: 0 }}>Crop Production Chart</h3>
-                <img className="chart-img" src={`/static/${data.reports?.charts?.crop_chart}`} alt="Crop production chart" />
+                <img className="chart-img" src={`/api/reports/charts/${data.reports?.charts?.crop_chart}`} alt="Crop production chart" />
               </div>
               <div className="dark-card">
                 <h3 style={{ marginTop: 0 }}>Seasonal Yield Chart</h3>
-                <img className="chart-img" src={`/static/${data.reports?.charts?.season_chart}`} alt="Seasonal yield chart" />
+                <img className="chart-img" src={`/api/reports/charts/${data.reports?.charts?.season_chart}`} alt="Seasonal yield chart" />
               </div>
             </div>
 
             {(reportTab === "all" || reportTab === "market") && (
               <div className="dark-card" style={{ marginBottom: "1.25rem" }}>
                 <h3 style={{ marginTop: 0 }}>Market Average Prices Chart</h3>
-                <img className="chart-img" src={`/static/${data.reports?.charts?.market_chart}`} alt="Market price chart" />
+                <img className="chart-img" src={`/api/reports/charts/${data.reports?.charts?.market_chart}`} alt="Market price chart" />
               </div>
             )}
 
@@ -1658,9 +1672,11 @@ export default function ClientPortal({
         <div>
           <strong style={{ color: "#fff" }}>Quick Exports</strong>
           <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap", marginTop: "0.5rem" }}>
+            {isAdmin ? <>
             <a href="/download/csv">CSV Bundle</a> · <a href="/download/json">JSON</a> ·{" "}
             <a href="/download/txt">Text Ledger</a> · <a href="/download/bin">Struct Binary</a> ·{" "}
             <a href="/download/pickle">Pickle</a>
+            </> : <><a href="/download/csv">My CSV records</a> · <a href="/download/json">My JSON records</a></>}
           </div>
         </div>
         <div>

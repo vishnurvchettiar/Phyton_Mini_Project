@@ -1,15 +1,11 @@
 import React, { useState } from "react";
 
-const MARKET_ROWS = [
-  { crop: "Soybean", market: "Latur APMC", price: "₹4,950", trend: "+8.4%", width: "78%" },
-  { crop: "Onion", market: "Lasalgaon", price: "₹2,740", trend: "+3.1%", width: "58%" },
-  { crop: "Wheat", market: "Indore Mandi", price: "₹2,560", trend: "+1.8%", width: "46%" },
-];
-
 export function HomepageHero({ data, user, navigate, selectedRec }) {
   const production = Number(data.kpis?.total_production_kg || 0).toLocaleString();
   const markets = data.counts?.active_markets || 0;
-  const price = Number(selectedRec?.best_price_per_quintal || 4950).toLocaleString("en-IN");
+  const price = selectedRec
+    ? Number(selectedRec.best_price_per_quintal || 0).toLocaleString("en-IN")
+    : null;
 
   return (
     <section className="field-hero anim-rise" aria-labelledby="field-hero-title">
@@ -35,7 +31,7 @@ export function HomepageHero({ data, user, navigate, selectedRec }) {
         </div>
       </div>
 
-      <div className="field-hero-visual" aria-label="Live crop and market overview">
+      <div className="field-hero-visual" aria-label="Saved crop and market overview">
         <svg className="field-hero-contours" viewBox="0 0 580 480" fill="none" aria-hidden="true">
           <path d="M8 365C116 285 112 214 227 207s151 56 226 15 95-106 155-127" />
           <path d="M-7 402c120-89 129-151 238-165s150 47 226 5 98-100 152-122" />
@@ -46,26 +42,20 @@ export function HomepageHero({ data, user, navigate, selectedRec }) {
         </svg>
         <div className="field-hero-visual-top">
           <span className="field-hero-visual-label"><span /> MARKET PULSE</span>
-          <span className="field-hero-visual-time">TODAY · 9:41 AM</span>
+          <span className="field-hero-visual-time">
+            {selectedRec?.recorded_date ? `RECORDED ${selectedRec.recorded_date}` : "MARKET SNAPSHOT"}
+          </span>
         </div>
         <div className="field-hero-data-card">
           <div className="field-hero-card-heading">
-            <div><span className="field-hero-overline">BEST NEARBY RATE</span><h2>{selectedRec?.crop_name || "Soybean"}</h2></div>
+            <div><span className="field-hero-overline">HIGHEST SAVED RATE</span><h2>{selectedRec?.crop_name || "Market data"}</h2></div>
             <span className="field-hero-crop-icon" aria-hidden="true">✳</span>
           </div>
-          <div className="field-hero-price">₹{price}<small> / quintal</small></div>
-          <div className="field-hero-market"><span className="field-hero-market-pin" aria-hidden="true">⌖</span>{selectedRec?.best_market || "Latur APMC"}<span className="field-hero-price-trend">↗ 8.4%</span></div>
-          <div className="field-hero-chart" aria-label="Rising seven-day market trend">
-            <svg viewBox="0 0 470 78" preserveAspectRatio="none" aria-hidden="true">
-              <defs><linearGradient id="field-chart-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#7da95a" stopOpacity=".27"/><stop offset="1" stopColor="#7da95a" stopOpacity="0"/></linearGradient></defs>
-              <path className="field-hero-chart-area" d="M0 60C30 56 37 47 65 49s40 17 72 7 37-26 69-18 41 6 68-7 44 6 69-2 48-21 68-14 39-10 59-12v75H0z" />
-              <path className="field-hero-chart-line" d="M0 60C30 56 37 47 65 49s40 17 72 7 37-26 69-18 41 6 68-7 44 6 69-2 48-21 68-14 39-10 59-12" />
-              <circle cx="470" cy="3" r="4" />
-            </svg>
-          </div>
-          <div className="field-hero-chart-foot"><span>7-DAY MARKET MOVEMENT</span><span>LIVE APMC DATA</span></div>
+          <div className="field-hero-price">{price === null ? "—" : `₹${price}`}<small> / quintal</small></div>
+          <div className="field-hero-market"><span className="field-hero-market-pin" aria-hidden="true">⌖</span>{selectedRec?.best_market || "No market record yet"}</div>
+          <div className="field-hero-chart-foot"><span>{selectedRec?.source || "MARKET SOURCE UNAVAILABLE"}</span><span>{selectedRec?.recorded_date || "DATE UNAVAILABLE"}</span></div>
           <div className="field-hero-divider" />
-          <div className="field-hero-condition"><span className="field-hero-sun" aria-hidden="true">☀</span><span><strong>Good window to sell</strong><small>Price is trending above the weekly average</small></span><span className="field-hero-condition-arrow">↗</span></div>
+          <div className="field-hero-condition"><span className="field-hero-sun" aria-hidden="true">ℹ</span><span><strong>Check the latest mandi rate before dispatch</strong><small>Rates can change; contact the market to confirm.</small></span></div>
         </div>
         <div className="field-hero-float field-hero-float-production"><span className="field-hero-float-icon">↗</span><span><strong>{production} kg</strong><small>harvest tracked</small></span></div>
         <div className="field-hero-float field-hero-float-network"><span className="field-hero-network-mark">{String(markets).padStart(2, "0")}</span><span><strong>markets</strong><small>in your network</small></span></div>

@@ -46,6 +46,7 @@ def analyze_market_prices(market_prices: list) -> dict:
             "state",
             "price_per_quintal",
             "recorded_date",
+            "source",
         ],
     ]
     best_df = best_df.rename(

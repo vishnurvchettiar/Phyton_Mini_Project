@@ -1,6 +1,7 @@
 """Crop-wise, season-wise, and market-wise report builders plus Matplotlib charts."""
 
 import threading
+import hashlib
 
 import matplotlib
 
@@ -77,10 +78,10 @@ def build_market_wise_report(data_manager) -> dict:
     }
 
 
-def generate_matplotlib_charts(data_manager) -> dict[str, str]:
-    """Render and save crop, season, and market charts into static/charts/."""
+def generate_matplotlib_charts(data_manager, tenant_key: str = "admin") -> dict[str, str]:
+    """Render charts into a directory that is served only to the owning account."""
     with _CHART_LOCK:
-        return _render_matplotlib_charts(data_manager)
+        return _render_matplotlib_charts(data_manager, tenant_key)
 
 
 def _style_dark_axes(fig, ax, grid_axis: str = "y") -> None:
@@ -98,9 +99,11 @@ def _style_dark_axes(fig, ax, grid_axis: str = "y") -> None:
     ax.grid(axis=grid_axis, linestyle="--", alpha=0.3, color="#34d399")
 
 
-def _render_matplotlib_charts(data_manager) -> dict[str, str]:
-    """Thread-locked helper that writes PNG charts into static/charts/."""
-    config.CHARTS_DIR.mkdir(parents=True, exist_ok=True)
+def _render_matplotlib_charts(data_manager, tenant_key: str) -> dict[str, str]:
+    """Write PNG charts under the tenant's private report directory."""
+    private_key = hashlib.sha256(tenant_key.encode("utf-8")).hexdigest()
+    chart_dir = (config.CHARTS_DIR / private_key).resolve()
+    chart_dir.mkdir(parents=True, exist_ok=True)
     yield_data = analyze_crop_yields(data_manager.cultivations, data_manager.crops)
     market_data = analyze_market_prices(data_manager.market_prices)
 
@@ -108,7 +111,7 @@ def _render_matplotlib_charts(data_manager) -> dict[str, str]:
 
     # 1. Crop-wise total production chart
     crop_rows = yield_data["by_crop"]
-    crop_chart = config.CHARTS_DIR / "crop_yield_chart.png"
+    crop_chart = chart_dir / "crop_yield_chart.png"
     fig, ax = plt.subplots(figsize=(7.5, 4.2))
     if crop_rows:
         labels = [r["crop_name"] for r in crop_rows]
@@ -122,11 +125,11 @@ def _render_matplotlib_charts(data_manager) -> dict[str, str]:
     fig.tight_layout()
     fig.savefig(crop_chart, dpi=140, facecolor=fig.get_facecolor())
     plt.close(fig)
-    paths["crop_chart"] = "charts/crop_yield_chart.png"
+    paths["crop_chart"] = "crop_yield_chart.png"
 
     # 2. Season-wise average yield per hectare
     season_rows = yield_data["by_season"]
-    season_chart = config.CHARTS_DIR / "season_production_chart.png"
+    season_chart = chart_dir / "season_production_chart.png"
     fig, ax = plt.subplots(figsize=(7.5, 4.2))
     if season_rows:
         labels = [r["season"] for r in season_rows]
@@ -141,11 +144,11 @@ def _render_matplotlib_charts(data_manager) -> dict[str, str]:
     fig.tight_layout()
     fig.savefig(season_chart, dpi=140, facecolor=fig.get_facecolor())
     plt.close(fig)
-    paths["season_chart"] = "charts/season_production_chart.png"
+    paths["season_chart"] = "season_production_chart.png"
 
     # 3. Market-wise average price chart
     market_rows = market_data["by_market"][:8]
-    market_chart = config.CHARTS_DIR / "market_price_chart.png"
+    market_chart = chart_dir / "market_price_chart.png"
     fig, ax = plt.subplots(figsize=(7.5, 4.2))
     if market_rows:
         labels = [r["market_name"] for r in market_rows]
@@ -160,6 +163,6 @@ def _render_matplotlib_charts(data_manager) -> dict[str, str]:
     fig.tight_layout()
     fig.savefig(market_chart, dpi=140, facecolor=fig.get_facecolor())
     plt.close(fig)
-    paths["market_chart"] = "charts/market_price_chart.png"
+    paths["market_chart"] = "market_price_chart.png"
 
     return paths

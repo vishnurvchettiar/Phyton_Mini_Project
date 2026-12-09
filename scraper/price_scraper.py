@@ -1,10 +1,55 @@
 """Market price HTML/table extractor using BeautifulSoup with robots.txt check and fallback."""
 
 from datetime import UTC, datetime
+import os
+import ipaddress
+from urllib.parse import urlparse
 
 from bs4 import BeautifulSoup
 
 from scraper.base_scraper import fetch_url_text, read_cache, write_cache
+
+DEFAULT_ALLOWED_MARKET_HOSTS = {
+    "agmarknet.gov.in",
+    "www.agmarknet.gov.in",
+    "data.gov.in",
+    "www.data.gov.in",
+    "enam.gov.in",
+    "www.enam.gov.in",
+}
+
+
+def _allowed_market_hosts() -> set[str]:
+    configured = os.getenv("MARKET_SCRAPER_ALLOWED_HOSTS", "")
+    if not configured.strip():
+        return DEFAULT_ALLOWED_MARKET_HOSTS
+    return {host.strip().lower().rstrip(".") for host in configured.split(",") if host.strip()}
+
+
+def _validate_market_source_url(source_url: str) -> None:
+    parsed = urlparse(source_url)
+    host = (parsed.hostname or "").lower().rstrip(".")
+    if (
+        parsed.scheme != "https"
+        or not host
+        or parsed.username
+        or parsed.password
+        or parsed.port not in (None, 443)
+        or host not in _allowed_market_hosts()
+    ):
+        raise ValueError(
+            "Use an HTTPS URL from an approved market data host. Configure additional trusted hosts with MARKET_SCRAPER_ALLOWED_HOSTS."
+        )
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        return
+    raise ValueError("Market source URLs must use an approved hostname, not an IP address.")
+
+
+def _market_source_label(source_url: str) -> str:
+    parsed = urlparse(source_url)
+    return parsed._replace(query="", fragment="").geturl()
 
 # Permitted open sample HTML source fallback (also demonstrates BeautifulSoup table parsing)
 SAMPLE_MARKET_HTML = """
@@ -95,14 +140,16 @@ def fetch_market_prices(
             return cached
 
     if source_url:
+        _validate_market_source_url(source_url)
         html = fetch_url_text(source_url, check_robots=True)
         if html:
-            parsed, invalid_rows = _parse_market_html_with_errors(html, source_url)
+            source_label = _market_source_label(source_url)
+            parsed, invalid_rows = _parse_market_html_with_errors(html, source_label)
             if parsed:
-                write_cache("market_prices_web", parsed, source=source_url)
+                write_cache("market_prices_web", parsed, source=source_label)
                 return {
                     "cached_at": datetime.now(UTC).isoformat(timespec="seconds"),
-                    "source": source_url,
+                    "source": source_label,
                     "data": parsed,
                     "invalid_rows": invalid_rows,
                     "fallback": False,

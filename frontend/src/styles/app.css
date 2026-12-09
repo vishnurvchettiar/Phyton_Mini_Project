@@ -45,6 +45,11 @@ select {
   font-family: inherit;
 }
 
+:focus-visible {
+  outline: 3px solid var(--emerald);
+  outline-offset: 3px;
+}
+
 /* Motion & Micro-interactions */
 @keyframes fadeRise {
   from {

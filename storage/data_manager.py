@@ -308,10 +308,9 @@ class AgriDataManager:
                 raise ValidationError(["An account with this email already exists."])
             clean_farmer_id = farmer_id.strip().upper()
             if clean_farmer_id:
-                if not any(item.farmer_id == clean_farmer_id for item in self.farmers):
-                    raise ValidationError(["Farmer ID must match an existing farmer profile."])
-                if any(user.get("farmer_id") == clean_farmer_id for user in self.users):
-                    raise ValidationError(["This farmer profile is already linked to a portal account."])
+                raise ValidationError([
+                    "For privacy, only an administrator can link an existing farmer profile to a new account."
+                ])
             max_num = max(
                 (
                     int(u["user_id"].split("-")[1])
@@ -622,9 +621,17 @@ class AgriDataManager:
     def link_user_to_farmer(self, user_id: str, farmer_id: str) -> dict | None:
         """Attach a client account to one farmer profile for tenant scoping."""
         with self._lock:
+            farmer_id = farmer_id.strip().upper()
             user = next((item for item in self.users if item.get("user_id") == user_id), None)
-            if not user:
+            if not user or user.get("role") != "client":
                 return None
+            if not any(item.farmer_id == farmer_id for item in self.farmers):
+                raise ValueError("Farmer profile not found.")
+            if any(
+                item.get("user_id") != user_id and item.get("farmer_id") == farmer_id
+                for item in self.users
+            ):
+                raise ValueError("This farmer profile is already linked to another account.")
             if user.get("farmer_id") and user["farmer_id"] != farmer_id:
                 raise ValueError("This client account is already linked to another farmer profile.")
             user["farmer_id"] = farmer_id

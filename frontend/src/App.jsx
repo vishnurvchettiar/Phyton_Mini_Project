@@ -13,6 +13,7 @@ export default function App({ initialState }) {
   );
   const [toast, setToast] = useState(null);
   const [advisory, setAdvisory] = useState(null);
+  const [dispatchSyncStatus, setDispatchSyncStatus] = useState("connecting");
   const notifyRef = useRef(null);
 
   useEffect(() => {
@@ -42,8 +43,8 @@ export default function App({ initialState }) {
 
   useEffect(() => {
     const user = data?.user;
-    const isDashboard = route.startsWith("/admin") || route.startsWith("/dashboard");
-    if (!user || !isDashboard) return undefined;
+    const isWorkspaceRoute = route !== "/" && !["/login", "/register", "/reset-password"].includes(route);
+    if (!user || !isWorkspaceRoute) return undefined;
 
     let disposed = false;
     let inFlight = false;
@@ -58,6 +59,7 @@ export default function App({ initialState }) {
       try {
         const updates = await fetchDispatchUpdates();
         if (disposed) return;
+        setDispatchSyncStatus("connected");
 
         const nextOrders = new Map(
           (updates.dispatches || []).map((order) => [order.order_id, order])
@@ -100,7 +102,7 @@ export default function App({ initialState }) {
         previousOrders = nextOrders;
         hasBaseline = true;
       } catch {
-        // A transient network or expired-session error is retried on the next poll.
+        if (!disposed) setDispatchSyncStatus("reconnecting");
       } finally {
         inFlight = false;
       }
@@ -198,6 +200,7 @@ export default function App({ initialState }) {
       view = (
         <AdminDashboard
           data={data}
+          dispatchSyncStatus={dispatchSyncStatus}
           navigate={navigate}
           onStateUpdate={setData}
           notify={notify}
@@ -208,6 +211,7 @@ export default function App({ initialState }) {
       view = (
         <ClientPortal
           data={data}
+          dispatchSyncStatus={dispatchSyncStatus}
           route="/dashboard"
           navigate={navigate}
           onStateUpdate={setData}
@@ -222,6 +226,7 @@ export default function App({ initialState }) {
     view = (
       <ClientPortal
         data={data}
+        dispatchSyncStatus={dispatchSyncStatus}
         route={clientRoute}
         navigate={navigate}
         onStateUpdate={setData}

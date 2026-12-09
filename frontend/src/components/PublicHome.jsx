@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { HomepageHero } from "./HeroConcepts.jsx";
+import { useAccessibleFieldLabels } from "../hooks/useAccessibleFieldLabels.js";
 
 const CROP_VISUALS = [
   "linear-gradient(135deg, #1b4332 0%, #0f241c 100%)",
@@ -32,9 +33,9 @@ const CAPABILITIES = [
   },
   {
     code: "03",
-    tag: "Live Feeds",
+    tag: "Data Feeds",
     title: "Open-Meteo & BS4 Web Scraper",
-    desc: "Polite robots.txt-verified BeautifulSoup extraction for APMC mandi tables paired with live 4-district weather telemetry.",
+    desc: "Fetches regional Open-Meteo weather and imports from approved market sources; cached or demonstration values are identified.",
   },
   {
     code: "04",
@@ -56,25 +57,10 @@ const CAPABILITIES = [
   },
 ];
 
-const STORIES = [
-  {
-    quote:
-      "Comparing Lasalgaon and Pimpalgaon rates in one view helped our Nashik onion lot earn ₹130 more per quintal.",
-    author: "Arjun Deshmukh",
-    meta: "Niphad, Nashik · 5.0 ha mapped",
-  },
-  {
-    quote:
-      "Logging our Rabi wheat and Kharif paddy harvests automatically updates warehouse stock and keeps CSV and binary ledgers ready.",
-    author: "Harpreet Singh",
-    meta: "Jagraon, Ludhiana · 4.5 ha mapped",
-  },
-  {
-    quote:
-      "Live weather alerts paired with soil pH and NPK tracking give our Cauvery delta plots timely irrigation confidence.",
-    author: "Kavitha Rajan",
-    meta: "Kumbakonam, Thanjavur · 2.8 ha mapped",
-  },
+const WORKFLOWS = [
+  { title: "Plan with your records", text: "Compare saved mandi rates and estimate a gross harvest value before you book a dispatch." },
+  { title: "Keep each harvest traceable", text: "Link cultivation records to your farmer profile, land parcel, crop, area, and season." },
+  { title: "Follow dispatch progress", text: "Submit a request from your available stock and follow it through admin review and dispatch." },
 ];
 
 export default function PublicHome({
@@ -83,6 +69,7 @@ export default function PublicHome({
   onLogout,
   onOpenAdvisory,
 }) {
+  useAccessibleFieldLabels();
   const [folderTab, setFolderTab] = useState(0);
   const [seasonFilter, setSeasonFilter] = useState("All");
   const [faqOpen, setFaqOpen] = useState(0);
@@ -115,7 +102,7 @@ export default function PublicHome({
     },
     {
       q: "How does KisanKinetic verify mandi rates and weather data?",
-      a: "Market prices are validated and indexed across multiple APMC mandis with robots.txt-compliant BeautifulSoup extraction, while regional weather pulls live telemetry from Open-Meteo.",
+      a: "Each market rate shows its recorded date and source. Weather uses Open-Meteo when available and labels sample values when the live feed is unavailable.",
     },
     {
       q: "What storage formats are supported once I sign in?",
@@ -142,14 +129,14 @@ export default function PublicHome({
             <a className="kk-nav-btn" href="#crops-showcase">
               Crops
             </a>
-            <a className="kk-nav-btn" href="#live-markets">
-              Live Markets
+    <a className="kk-nav-btn" href="#live-markets">
+              Mandi Rates
             </a>
             <a className="kk-nav-btn" href="#capabilities">
               Capabilities
             </a>
             <a className="kk-nav-btn" href="#stories">
-              Stories
+              How it works
             </a>
             <a className="kk-nav-btn" href="#faq">
               FAQ
@@ -202,7 +189,7 @@ export default function PublicHome({
         <HomepageHero data={data} user={user} navigate={navigate} selectedRec={selectedRec} />
 
         {/* Two-Row Counter-Scrolling Edge-Faded Marquee */}
-        <section className="marquee-wrap" aria-label="Public Mandi & Hub Ticker">
+        <section className="marquee-wrap" aria-label="Saved Mandi Rates and Regional Hubs">
           <div className="marquee-track" style={{ marginBottom: "0.65rem" }}>
             {[...recs, ...recs, ...recs].map((rec, idx) => (
               <div key={`${rec.crop_code}-${idx}`} className="marquee-chip">
@@ -280,7 +267,10 @@ export default function PublicHome({
                         </span>
                       </div>
                       <div style={{ fontSize: "0.76rem", color: "rgba(255,255,255,0.75)" }}>
-                        Peak rate at {rec.best_market}
+                        Highest saved rate at {rec.best_market}
+                      </div>
+                      <div style={{ fontSize: "0.7rem", color: "rgba(255,255,255,0.68)", marginTop: "0.3rem" }}>
+                        {rec.recorded_date || "Date unavailable"} · {rec.source || "Source unavailable"}
                       </div>
                     </div>
                   </div>
@@ -299,7 +289,7 @@ export default function PublicHome({
         {/* Brandemic-Style Editorial Impact Statement */}
         <section className="editorial-statement">
           KisanKinetic was built on a simple belief: every farmer deserves{" "}
-          <strong>transparent mandi pricing</strong>, live regional weather intelligence, and
+          <strong>transparent mandi pricing</strong>, regional weather updates, and
           verified multi-format records — before a single quintal leaves the field.
         </section>
 
@@ -307,7 +297,7 @@ export default function PublicHome({
         <section id="live-markets" className="folder-section paper-scope">
           <div className="folder-tabs" role="tablist">
             {[
-              "01 · Live Mandi Index",
+              "01 · Mandi Rate Index",
               "02 · Revenue Estimator",
               "03 · Regional Weather",
               "04 · Crop Advisories",
@@ -340,10 +330,10 @@ export default function PublicHome({
                 >
                   <div>
                     <h2 style={{ margin: 0, fontSize: "1.4rem" }}>
-                      Today’s Best APMC Mandi Rates
+                      Highest Recorded APMC Rates
                     </h2>
                     <p style={{ margin: "0.2rem 0 0", fontSize: "0.84rem", color: "var(--ink-dark-muted)" }}>
-                      Filter by crop season. Sign in to add new prices or book FIFO dispatches.
+                      Filter by season. Client accounts can request dispatch from their own harvest stock.
                     </p>
                   </div>
                   <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
@@ -395,6 +385,7 @@ export default function PublicHome({
                           / qtl
                         </span>
                       </div>
+                      <div style={{ fontSize: "0.73rem", color: "var(--ink-dark-muted)" }}>{rec.recorded_date || "Date unavailable"} · {rec.source || "Source unavailable"}</div>
                     </div>
                   ))}
                 </div>
@@ -491,10 +482,12 @@ export default function PublicHome({
             {folderTab === 2 && (
               <div className="anim-rise">
                 <h2 style={{ margin: "0 0 0.25rem", fontSize: "1.35rem" }}>
-                  Live Regional Weather Hubs
+                  Regional Weather Snapshot
                 </h2>
                 <p style={{ margin: "0 0 1rem", fontSize: "0.84rem", color: "var(--ink-dark-muted)" }}>
-                  Feed source: {data.weather_feed?.source}
+                  {data.weather_feed?.source === "fallback-sample"
+                    ? "Sample values shown because the live feed is unavailable."
+                    : `Source: ${data.weather_feed?.source || "Weather feed"}${data.weather_feed?.cached_at ? ` · updated ${new Date(data.weather_feed.cached_at).toLocaleString()}` : ""}`}
                 </p>
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: "0.85rem" }}>
                   {(data.weather_feed?.data || []).map((w) => (
@@ -522,6 +515,7 @@ export default function PublicHome({
                 <p style={{ margin: "0 0 1rem", fontSize: "0.84rem", color: "var(--ink-dark-muted)" }}>
                   Click any advisory card to read full guidance.
                 </p>
+                {data.advisory_source === "bs4-advisory-feed" && <p className="tag tag-amber" role="note">Sample guidance for demonstration; confirm recommendations with a local agriculture officer.</p>}
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "0.85rem" }}>
                   {(data.advisories || []).map((adv) => (
                     <div
@@ -567,29 +561,22 @@ export default function PublicHome({
           </div>
         </section>
 
-        {/* Farmer & Cooperative Voices */}
+        {/* Product workflows */}
         <section id="stories" style={{ margin: "3rem 0" }}>
           <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "flex-end", gap: "1rem", marginBottom: "1.25rem" }}>
             <div>
-              <span className="tag tag-amber">Good Work · Real Impact</span>
+              <span className="tag tag-amber">Built for farm operations</span>
               <h2 style={{ fontSize: "clamp(1.5rem, 3vw, 2.15rem)", margin: "0.5rem 0 0" }}>
-                Trusted by progressive farmers &amp; FPO leads.
+                One clear path from field record to dispatch.
               </h2>
             </div>
-            <span className="tag tag-emerald" style={{ padding: "0.45rem 0.9rem", fontSize: "0.82rem" }}>
-              ★ 4.9 / 5 Field Rating
-            </span>
           </div>
           <div className="kpi-grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))" }}>
-            {STORIES.map((s) => (
-              <div key={s.author} className="dark-card" style={{ display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
-                <p style={{ fontSize: "0.92rem", lineHeight: 1.65, color: "#f6f3fb", margin: "0 0 1rem" }}>
-                  “{s.quote}”
-                </p>
-                <div>
-                  <div style={{ fontWeight: 800, fontSize: "0.9rem" }}>{s.author}</div>
-                  <div style={{ fontSize: "0.78rem", color: "var(--emerald)" }}>{s.meta}</div>
-                </div>
+            {WORKFLOWS.map((item, index) => (
+              <div key={item.title} className="dark-card">
+                <span className="tag tag-emerald">STEP 0{index + 1}</span>
+                <h3 style={{ margin: "0.8rem 0 0.4rem" }}>{item.title}</h3>
+                <p style={{ fontSize: "0.88rem", lineHeight: 1.65, color: "var(--ink-muted)", margin: 0 }}>{item.text}</p>
               </div>
             ))}
           </div>
@@ -640,7 +627,7 @@ export default function PublicHome({
             Think deeper. Harvest smarter.
           </h2>
           <p style={{ color: "#a7f3d0", maxWidth: 540, margin: "0.7rem auto 1.4rem", fontSize: "0.94rem" }}>
-            Sign in to enter your private farm workspace with live weather, mandi rates, and dispatch tracking.
+            Sign in to enter your private farm workspace with regional weather, recorded mandi rates, and dispatch tracking.
           </p>
           <div style={{ display: "flex", justifyContent: "center", gap: "0.75rem", flexWrap: "wrap" }}>
             <button
@@ -679,7 +666,7 @@ export default function PublicHome({
           <strong style={{ color: "#fff" }}>Explore</strong>
           <div style={{ display: "grid", gap: "0.35rem", marginTop: "0.45rem" }}>
             <a href="#crops-showcase">Featured Crops</a>
-            <a href="#live-markets">Live Mandi Rates</a>
+            <a href="#live-markets">Mandi Rates</a>
             <a href="#capabilities">Platform Capabilities</a>
             <a href="#faq">FAQ</a>
           </div>

@@ -22,7 +22,10 @@ def is_allowed_by_robots(
     rp = RobotFileParser()
     try:
         resp = requests.get(
-            robots_url, headers={"User-Agent": user_agent}, timeout=timeout
+            robots_url,
+            headers={"User-Agent": user_agent},
+            timeout=timeout,
+            allow_redirects=False,
         )
         if resp.status_code == 200:
             rp.parse(resp.text.splitlines())
@@ -38,7 +41,12 @@ def fetch_url_text(url: str, timeout: int = 8, check_robots: bool = True) -> str
     if check_robots and not is_allowed_by_robots(url, timeout=timeout):
         return None
     try:
-        resp = requests.get(url, headers={"User-Agent": USER_AGENT}, timeout=timeout)
+        resp = requests.get(
+            url,
+            headers={"User-Agent": USER_AGENT},
+            timeout=timeout,
+            allow_redirects=False,
+        )
         resp.raise_for_status()
         return resp.text
     except requests.RequestException:

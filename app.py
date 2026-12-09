@@ -1,6 +1,9 @@
 """Flask Web Application Entry Point (Render Start Command: gunicorn app:app)."""
 
+import csv
+import hashlib
 import io
+import json
 import os
 import smtplib
 import threading
@@ -106,15 +109,7 @@ def _require_admin_page(fn):
         if not user:
             return redirect(url_for("login_page"))
         if user.get("role") != "admin":
-            return (
-                jsonify(
-                    {
-                        "error": "Forbidden: Admin privileges required.",
-                        "redirect": "/dashboard",
-                    }
-                ),
-                403,
-            )
+            return redirect(url_for("client_dashboard"))
         return fn(*args, **kwargs)
 
     return wrapper
@@ -176,6 +171,8 @@ def _build_public_payload(initial_path: str = "/") -> dict:
         "recommendations": market_summary["recommendations"],
         "weather_feed": weather_feed,
         "advisories": advisories["data"],
+        "advisory_source": advisories.get("source", "unknown"),
+        "advisory_cached_at": advisories.get("cached_at"),
     }
 
 
@@ -195,15 +192,11 @@ def _build_bootstrap_payload(
     market_summary = analyze_market_prices(data_manager.market_prices)
     weather_feed = fetch_live_weather(force_refresh=False)
     advisories = fetch_agri_advisories()
-    charts = (
-        generate_matplotlib_charts(data_manager)
-        if include_charts
-        else {
-            "crop_chart": "charts/crop_yield_chart.png",
-            "season_chart": "charts/season_production_chart.png",
-            "market_chart": "charts/market_price_chart.png",
-        }
-    )
+    charts = {
+        "crop_chart": "crop_yield_chart.png",
+        "season_chart": "season_production_chart.png",
+        "market_chart": "market_price_chart.png",
+    }
 
     payload = {
         "user": user,
@@ -237,6 +230,8 @@ def _build_bootstrap_payload(
         "recommendations": market_summary["recommendations"],
         "weather_feed": weather_feed,
         "advisories": advisories["data"],
+        "advisory_source": advisories.get("source", "unknown"),
+        "advisory_cached_at": advisories.get("cached_at"),
         "analytics": {
             "yield_data": yield_summary,
             "weather_data": weather_stats,
@@ -253,6 +248,10 @@ def _build_bootstrap_payload(
     }
 
     if user.get("role") == "admin":
+        if include_charts:
+            payload["reports"]["charts"] = generate_matplotlib_charts(
+                data_manager, tenant_key=str(user["user_id"])
+            )
         payload["dispatches"] = data_manager.dispatch_orders
         payload["client_activity"] = data_manager.client_activity
         payload["users"] = data_manager.list_user_summaries()
@@ -334,7 +333,9 @@ def _build_bootstrap_payload(
         payload["reports"]["crop_report"] = build_crop_wise_report(own_report_manager)
         payload["reports"]["season_report"] = build_season_wise_report(own_report_manager)
         if include_charts:
-            payload["reports"]["charts"] = generate_matplotlib_charts(own_report_manager)
+            payload["reports"]["charts"] = generate_matplotlib_charts(
+                own_report_manager, tenant_key=str(user["user_id"])
+            )
         payload["counts"].update(
             farmers=len(own_farmers),
             lands=len(own_lands),
@@ -430,6 +431,8 @@ def farmers_page():
     """Manage farmer profiles and agricultural land parcels."""
     if request.method == "POST":
         action = request.form.get("action", "add_farmer")
+        if action == "add_farmer" and _current_user().get("role") != "admin" and _current_user().get("farmer_id"):
+            return "This account can only manage its linked farmer profile.", 403
         try:
             if action == "add_farmer":
                 form_data = request.form.to_dict()
@@ -483,6 +486,8 @@ def crops_page():
     """Manage crop catalog, cultivation records, and inventory stack/queue."""
     if request.method == "POST":
         action = request.form.get("action", "")
+        if action == "add_crop" and _current_user().get("role") != "admin":
+            return "Admin access required to change the crop catalog.", 403
         try:
             if action == "add_crop":
                 crop = data_manager.add_crop(request.form.to_dict())
@@ -514,6 +519,7 @@ def crops_page():
                     crop_code=request.form.get("crop_code", ""),
                     market_name=request.form.get("market_name", ""),
                     quantity_kg=float(request.form.get("quantity_kg", 0)),
+                    owner=_current_user(),
                 )
                 data_manager.log_activity(
                     _current_user()["name"],
@@ -548,6 +554,8 @@ def weather_page():
             )
             flash(f"Weather feed refreshed from source: {feed['source']}.", "info")
             return redirect(url_for("weather_page"))
+        if _current_user().get("role") != "admin":
+            return "Admin access required to publish weather and soil observations.", 403
         try:
             obs = data_manager.add_weather_soil(request.form.to_dict())
             data_manager.log_activity(
@@ -569,6 +577,8 @@ def weather_page():
 def market_page():
     """Maintain market price records and run permitted web extraction."""
     if request.method == "POST":
+        if _current_user().get("role") != "admin":
+            return "Admin access required to publish or import market prices.", 403
         action = request.form.get("action", "add_price")
         if action == "scrape_prices":
             custom_url = request.form.get("source_url", "").strip() or None
@@ -659,8 +669,59 @@ def reports_page(report_type: str = "all"):
 @_require_login_page
 def download_format(fmt: str):
     """Download stored agricultural records in CSV, JSON, TXT, Pickle, or Struct Binary format."""
-    data_manager.sync_all_formats()
     fmt = fmt.lower()
+    user = _current_user()
+    if user.get("role") != "admin":
+        # Never expose the shared ledger to a client. Client exports are built
+        # from the same tenant-scoped snapshot used by that client's dashboard.
+        state = _build_bootstrap_payload()
+        if fmt == "json":
+            content = json.dumps(state, ensure_ascii=False, indent=2).encode("utf-8")
+            return send_file(
+                io.BytesIO(content),
+                mimetype="application/json",
+                as_attachment=True,
+                download_name="my_farm_records.json",
+            )
+        if fmt == "csv":
+            tables = {
+                "farmers": state.get("farmers", []),
+                "lands": state.get("lands", []),
+                "crops": state.get("crops", []),
+                "cultivations": state.get("cultivations", []),
+                "weather_soil": state.get("weather_soil", []),
+                "market_prices": state.get("market_prices", []),
+                "dispatches": state.get("dispatches", []),
+            }
+            requested = request.args.get("table", "")
+            if requested:
+                if requested not in tables:
+                    return jsonify({"error": "Unsupported export table."}), 400
+                tables = {requested: tables[requested]}
+            mem = io.BytesIO()
+            with zipfile.ZipFile(mem, "w", zipfile.ZIP_DEFLATED) as archive:
+                for name, rows in tables.items():
+                    if name in config.CSV_SCHEMAS:
+                        fields = config.CSV_SCHEMAS[name]
+                    elif rows:
+                        fields = list(rows[0])
+                    else:
+                        fields = ["order_id", "owner_id", "crop_code", "quantity_kg", "market_name", "status"]
+                    text_buffer = io.StringIO(newline="")
+                    writer = csv.DictWriter(text_buffer, fieldnames=fields, extrasaction="ignore")
+                    writer.writeheader()
+                    writer.writerows(rows)
+                    archive.writestr(f"{name}.csv", text_buffer.getvalue())
+            mem.seek(0)
+            return send_file(
+                mem,
+                mimetype="application/zip",
+                as_attachment=True,
+                download_name="my_farm_records.zip",
+            )
+        return jsonify({"error": "This export is available to administrators only."}), 403
+
+    data_manager.sync_all_formats()
 
     if fmt == "csv":
         table = request.args.get("table", "")
@@ -950,6 +1011,27 @@ def api_dispatch_updates():
     return response
 
 
+@app.route("/api/reports/charts/<chart_name>")
+@_require_login_api
+def api_private_report_chart(chart_name: str):
+    """Serve a report image only from the signed-in account's private chart folder."""
+    allowed_charts = {
+        "crop_yield_chart.png",
+        "season_production_chart.png",
+        "market_price_chart.png",
+    }
+    if chart_name not in allowed_charts:
+        return jsonify({"ok": False, "error": "Report chart not found."}), 404
+    user = _current_user()
+    private_key = hashlib.sha256(str(user["user_id"]).encode("utf-8")).hexdigest()
+    chart_path = config.CHARTS_DIR / private_key / chart_name
+    if not chart_path.is_file():
+        return jsonify({"ok": False, "error": "Report chart not found."}), 404
+    response = send_file(chart_path, mimetype="image/png", conditional=True)
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
+
+
 @app.route("/api/farmers", methods=["POST"])
 @_require_login_api
 def api_add_farmer():
@@ -1009,7 +1091,7 @@ def api_add_land():
 
 
 @app.route("/api/crops", methods=["POST"])
-@_require_login_api
+@_require_admin_api
 def api_add_crop():
     payload = request.get_json(silent=True) or {}
     try:
@@ -1057,7 +1139,7 @@ def api_add_cultivation():
 
 
 @app.route("/api/weather", methods=["POST"])
-@_require_login_api
+@_require_admin_api
 def api_add_weather():
     payload = request.get_json(silent=True) or {}
     try:
@@ -1099,7 +1181,7 @@ def api_refresh_weather():
 
 
 @app.route("/api/market-prices", methods=["POST"])
-@_require_login_api
+@_require_admin_api
 def api_add_market_price():
     payload = request.get_json(silent=True) or {}
     try:
@@ -1122,11 +1204,14 @@ def api_add_market_price():
 
 
 @app.route("/api/market-prices/scrape", methods=["POST"])
-@_require_login_api
+@_require_admin_api
 def api_scrape_market_prices():
     payload = request.get_json(silent=True) or {}
     custom_url = str(payload.get("source_url", "")).strip() or None
-    scraped = fetch_market_prices(source_url=custom_url, force_refresh=True)
+    try:
+        scraped = fetch_market_prices(source_url=custom_url, force_refresh=True)
+    except ValueError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
     added = 0
     for item in scraped["data"]:
         try:
@@ -1252,6 +1337,40 @@ def api_approve_activity(activity_id: str):
             "state": _build_bootstrap_payload(include_charts=True),
         }
     )
+
+
+@app.route("/api/admin/users/<user_id>/link-farmer", methods=["POST"])
+@_require_admin_api
+def api_admin_link_farmer(user_id: str):
+    payload = request.get_json(silent=True) or {}
+    farmer_id = str(payload.get("farmer_id", "")).strip().upper()
+    target = next((item for item in data_manager.users if item.get("user_id") == user_id), None)
+    if not target or target.get("role") != "client":
+        return jsonify({"ok": False, "error": "Client account not found."}), 404
+    if not farmer_id or not any(item.farmer_id == farmer_id for item in data_manager.farmers):
+        return jsonify({"ok": False, "error": "Choose an existing farmer profile."}), 400
+    owner = next(
+        (item for item in data_manager.users if item.get("farmer_id") == farmer_id and item.get("user_id") != user_id),
+        None,
+    )
+    if owner:
+        return jsonify({"ok": False, "error": "That farmer profile is already linked to another account."}), 409
+    try:
+        linked = data_manager.link_user_to_farmer(user_id, farmer_id)
+    except ValueError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 409
+    data_manager.log_activity(
+        _current_user()["name"],
+        f"Linked client {user_id} to farmer profile {farmer_id}",
+        category="Account",
+        status="Synced",
+    )
+    return jsonify({
+        "ok": True,
+        "message": f"Linked {target['name']} to {farmer_id}.",
+        "user": linked,
+        "state": _build_bootstrap_payload(include_charts=True),
+    })
 
 
 @app.route("/api/admin/sync", methods=["POST"])

@@ -6,7 +6,7 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
 STATIC_DIR = BASE_DIR / "static"
-CHARTS_DIR = STATIC_DIR / "charts"
+CHARTS_DIR = BASE_DIR / "private_charts"
 SCRAPER_CACHE_DIR = BASE_DIR / "scraper" / "cache"
 
 DATA_DIR.mkdir(parents=True, exist_ok=True)

@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { postJson } from "../api.js";
+import { useAccessibleFieldLabels } from "../hooks/useAccessibleFieldLabels.js";
 
 export default function LoginPage({
   initialMode = "login",
@@ -7,13 +8,13 @@ export default function LoginPage({
   onLoginSuccess,
   notify,
 }) {
+  useAccessibleFieldLabels();
   const [mode, setMode] = useState(initialMode);
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [regName, setRegName] = useState("");
   const [regEmail, setRegEmail] = useState("");
   const [regPassword, setRegPassword] = useState("");
-  const [regFarmerId, setRegFarmerId] = useState("");
   const [resetEmail, setResetEmail] = useState("");
   const [resetPassword, setResetPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -40,7 +41,6 @@ export default function LoginPage({
         name: regName,
         email: regEmail,
         password: regPassword,
-        farmer_id: regFarmerId,
       });
       onLoginSuccess(res.state, res.redirect_to);
       notify(res.message || "Account created!", "ok");
@@ -168,7 +168,7 @@ export default function LoginPage({
                 <label>Email or Username</label>
                 <input
                   required
-                  placeholder="arjun.deshmukh@agri.in or admin"
+                  placeholder="name@example.com"
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
                 />
@@ -220,14 +220,9 @@ export default function LoginPage({
                   onChange={(e) => setRegEmail(e.target.value)}
                 />
               </div>
-              <div className="field" style={{ marginBottom: "0.85rem" }}>
-                <label>Optional Farmer ID (FRM-XXXX)</label>
-                <input
-                  placeholder="FRM-1001"
-                  value={regFarmerId}
-                  onChange={(e) => setRegFarmerId(e.target.value)}
-                />
-              </div>
+              <p style={{ margin: "0 0 0.9rem", fontSize: "0.8rem", color: "var(--ink-dark-muted)" }}>
+                To protect farm records, an administrator links existing farmer profiles after account creation. You can create your own profile from your workspace.
+              </p>
               <div className="field" style={{ marginBottom: "1.2rem" }}>
                 <label>Password (min 6 characters)</label>
                 <input

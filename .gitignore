@@ -48,5 +48,6 @@ Thumbs.db
 
 # Generated runtime artifacts (keep seed data/ and static/charts/.gitkeep)
 static/charts/*.png
+private_charts/
 scraper/cache/*.json
 frontend/node_modules/

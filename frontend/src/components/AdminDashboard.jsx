@@ -3,6 +3,7 @@ import { postJson } from "../api.js";
 
 export default function AdminDashboard({
   data,
+  dispatchSyncStatus = "connecting",
   navigate,
   onStateUpdate,
   notify,
@@ -12,6 +13,7 @@ export default function AdminDashboard({
   const [clientFilter, setClientFilter] = useState("All");
   const [search, setSearch] = useState("");
   const [busy, setBusy] = useState(false);
+  const [farmerLinks, setFarmerLinks] = useState({});
 
   async function runAdminAction(fn) {
     setBusy(true);
@@ -151,6 +153,9 @@ export default function AdminDashboard({
             </div>
           </div>
           <div style={{ display: "flex", gap: "0.55rem", flexWrap: "wrap" }}>
+            <span className={`tag ${dispatchSyncStatus === "connected" ? "tag-emerald" : "tag-amber"}`} role="status" aria-live="polite">
+              {dispatchSyncStatus === "connected" ? "Dispatch updates connected" : "Reconnecting to dispatch updates…"}
+            </span>
             <button
               type="button"
               disabled={busy}
@@ -261,6 +266,7 @@ export default function AdminDashboard({
               <div className="field" style={{ maxWidth: 360, marginBottom: "1rem" }}>
                 <input
                   type="search"
+                  aria-label="Search client activity"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Search client name, farmer ID, booking, or action..."
@@ -330,6 +336,9 @@ export default function AdminDashboard({
               <h3 style={{ marginTop: 0 }}>
                 Registered Portal Accounts ({data.users?.length || 0})
               </h3>
+              <p style={{ color: "var(--ink-muted)", fontSize: "0.82rem", marginTop: "-0.4rem" }}>
+                Link existing farm records here after verifying the client’s identity.
+              </p>
               <div className="table-wrap">
                 <table>
                   <thead>
@@ -339,6 +348,7 @@ export default function AdminDashboard({
                       <th>Email</th>
                       <th>Role</th>
                       <th>Farmer ID</th>
+                      <th>Farm access</th>
                       <th>Last Login</th>
                     </tr>
                   </thead>
@@ -354,6 +364,32 @@ export default function AdminDashboard({
                           </span>
                         </td>
                         <td>{u.farmer_id || "—"}</td>
+                        <td>
+                          {u.role !== "client" ? "—" : u.farmer_id ? (
+                            <span className="tag tag-emerald">Linked</span>
+                          ) : (
+                            <div style={{ display: "flex", gap: "0.4rem", minWidth: 250 }}>
+                              <select
+                                aria-label={`Choose farmer profile for ${u.name}`}
+                                value={farmerLinks[u.user_id] || ""}
+                                onChange={(event) => setFarmerLinks((current) => ({ ...current, [u.user_id]: event.target.value }))}
+                              >
+                                <option value="">Select profile…</option>
+                                {(data.farmers || []).filter((farmer) => !(data.users || []).some((account) => account.user_id !== u.user_id && account.farmer_id === farmer.farmer_id)).map((farmer) => (
+                                  <option key={farmer.farmer_id} value={farmer.farmer_id}>{farmer.farmer_id} · {farmer.name}</option>
+                                ))}
+                              </select>
+                              <button
+                                type="button"
+                                className="btn-shine btn-emerald"
+                                disabled={busy || !farmerLinks[u.user_id]}
+                                onClick={() => runAdminAction(() => postJson(`/api/admin/users/${encodeURIComponent(u.user_id)}/link-farmer`, { farmer_id: farmerLinks[u.user_id] }))}
+                              >
+                                Link
+                              </button>
+                            </div>
+                          )}
+                        </td>
                         <td>{u.last_login || "Never"}</td>
                       </tr>
                     ))}
@@ -601,8 +637,8 @@ export default function AdminDashboard({
 
               {section === "storage" && (
                 <div className="grid-2" style={{ marginBottom: 0 }}>
-                  <img className="chart-img" src={`/static/${data.reports?.charts?.crop_chart}`} alt="Crop chart" />
-                  <img className="chart-img" src={`/static/${data.reports?.charts?.market_chart}`} alt="Market chart" />
+                  <img className="chart-img" src={`/api/reports/charts/${data.reports?.charts?.crop_chart}`} alt="Crop chart" />
+                  <img className="chart-img" src={`/api/reports/charts/${data.reports?.charts?.market_chart}`} alt="Market chart" />
                 </div>
               )}
             </div>
