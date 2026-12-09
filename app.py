@@ -46,6 +46,26 @@ from validators import ValidationError
 app = Flask(__name__)
 app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 app.secret_key = os.environ.get("SECRET_KEY", "smart-agri-group6-dev-key")
+
+
+def _static_asset_version() -> str:
+    """Return a content-based URL version so browsers fetch each deployed bundle."""
+    digest = hashlib.sha256()
+    for filename in ("react/app.js", "react/app.css"):
+        try:
+            with open(os.path.join(app.static_folder, filename), "rb") as asset:
+                digest.update(asset.read())
+        except OSError:
+            # Keep local development usable before the frontend has been built.
+            digest.update(filename.encode("utf-8"))
+    return digest.hexdigest()[:12]
+
+
+@app.context_processor
+def _inject_asset_version() -> dict:
+    return {"asset_version": _static_asset_version()}
+
+
 app.config.update(
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",

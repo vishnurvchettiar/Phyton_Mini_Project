@@ -912,6 +912,28 @@ export default function ClientPortal({
             <p style={{ color: "var(--ink-muted)", margin: "0 0 1.4rem" }}>
               Manage crop catalog, log seasonal yields, and operate Dict, Set, LIFO Stack &amp; FIFO Queue.
             </p>
+            {!isAdmin && (data.farmers || []).length === 0 && (
+              <section className="dark-card" role="status" style={{ marginBottom: "1.2rem", borderColor: "var(--emerald)" }}>
+                <h2 style={{ margin: "0 0 0.45rem", fontSize: "1.2rem" }}>Set up your farm to unlock these lists</h2>
+                <p style={{ color: "var(--ink-muted)", margin: "0 0 1rem" }}>
+                  This account is not linked to a farmer profile yet, so Farmer and Land are empty. Register your farmer profile first; it will be linked to this account automatically. Then add a land parcel.
+                </p>
+                <button type="button" className="btn-shine btn-emerald" onClick={() => navigate("/farmers")}>
+                  Set up farmer profile →
+                </button>
+              </section>
+            )}
+            {!isAdmin && (data.farmers || []).length > 0 && (data.lands || []).length === 0 && (
+              <section className="dark-card" role="status" style={{ marginBottom: "1.2rem", borderColor: "var(--emerald)" }}>
+                <h2 style={{ margin: "0 0 0.45rem", fontSize: "1.2rem" }}>Add a land parcel to record a harvest</h2>
+                <p style={{ color: "var(--ink-muted)", margin: "0 0 1rem" }}>
+                  Your farmer profile is connected. Add a land parcel to fill the Land list and continue with cultivation records.
+                </p>
+                <button type="button" className="btn-shine btn-emerald" onClick={() => navigate("/farmers")}>
+                  Add land parcel →
+                </button>
+              </section>
+            )}
             <div className="grid-2">
               {isAdmin ? <div className="dark-card">
                 <h3 style={{ marginTop: 0 }}>Add Crop Master</h3>
@@ -1016,8 +1038,10 @@ export default function ClientPortal({
                       <label>Farmer</label>
                       <select
                         value={culForm.farmer_id}
+                        disabled={!data.farmers?.length}
                         onChange={(e) => setCulForm({ ...culForm, farmer_id: e.target.value })}
                       >
+                        {!data.farmers?.length && <option value="">Set up a farmer profile first</option>}
                         {(data.farmers || []).map((f) => (
                           <option key={f.farmer_id} value={f.farmer_id}>
                             {f.farmer_id} - {f.name}
@@ -1029,8 +1053,10 @@ export default function ClientPortal({
                       <label>Land</label>
                       <select
                         value={culForm.land_id}
+                        disabled={!data.lands?.length}
                         onChange={(e) => setCulForm({ ...culForm, land_id: e.target.value })}
                       >
+                        {!data.lands?.length && <option value="">Add a land parcel first</option>}
                         {(data.lands || []).map((l) => (
                           <option key={l.land_id} value={l.land_id}>
                             {l.land_id} ({l.area_hectares} ha)
