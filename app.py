@@ -196,6 +196,72 @@ def _build_public_payload(initial_path: str = "/") -> dict:
     }
 
 
+def _build_client_scope(user: dict) -> dict:
+    """Collect the farm-scoped records and report manager for a client user."""
+    farmer_id = str(user.get("farmer_id", "")).strip().upper()
+    own_farmers = [
+        item for item in data_manager.farmers
+        if item.farmer_id.strip().upper() == farmer_id and farmer_id
+    ]
+    own_lands = [
+        item for item in data_manager.lands
+        if item.farmer_id.strip().upper() == farmer_id and farmer_id
+    ]
+    own_cultivations = [
+        item for item in data_manager.cultivations
+        if item.farmer_id.strip().upper() == farmer_id and farmer_id
+    ]
+    own_districts = {item.district.casefold() for item in own_farmers}
+    own_weather = [
+        item
+        for item in data_manager.weather_soil
+        if item.district.casefold() in own_districts
+    ]
+    own_inventory = SimpleNamespace(
+        stock_by_crop={
+            code: max(0.0, sum(
+                float(item.yield_kg)
+                for item in own_cultivations
+                if item.crop_code == code
+            ) - sum(
+                float(order.get("quantity_kg", 0))
+                for order in data_manager.dispatch_orders
+                if order.get("owner_id") == user["user_id"]
+                and order.get("status") in {"Pending", "Approved", "Dispatched"}
+                and order.get("crop_code") == code
+            ))
+            for code in {item.crop_code for item in own_cultivations}
+        }
+    )
+    own_report_manager = SimpleNamespace(
+        cultivations=own_cultivations,
+        crops=data_manager.crops,
+        weather_soil=own_weather,
+        market_prices=data_manager.market_prices,
+        inventory=own_inventory,
+    )
+    return {
+        "farmers": own_farmers,
+        "lands": own_lands,
+        "cultivations": own_cultivations,
+        "weather_soil": own_weather,
+        "inventory": own_inventory,
+        "report_manager": own_report_manager,
+    }
+
+
+def _generate_user_charts(user: dict, report_manager=None) -> dict[str, str]:
+    """Generate tenant-scoped Matplotlib charts and attach a cache-busting version."""
+    manager = (
+        data_manager
+        if user.get("role") == "admin"
+        else (report_manager or _build_client_scope(user)["report_manager"])
+    )
+    charts = generate_matplotlib_charts(manager, tenant_key=str(user["user_id"]))
+    version = time.time_ns()
+    return {key: f"{filename}?v={version}" for key, filename in charts.items()}
+
+
 def _build_bootstrap_payload(
     include_charts: bool = False, initial_path: str = "/"
 ) -> dict:
@@ -269,9 +335,7 @@ def _build_bootstrap_payload(
 
     if user.get("role") == "admin":
         if include_charts:
-            payload["reports"]["charts"] = generate_matplotlib_charts(
-                data_manager, tenant_key=str(user["user_id"])
-            )
+            payload["reports"]["charts"] = _generate_user_charts(user)
         payload["dispatches"] = data_manager.dispatch_orders
         payload["client_activity"] = data_manager.client_activity
         payload["users"] = data_manager.list_user_summaries()
@@ -294,49 +358,14 @@ def _build_bootstrap_payload(
             },
         ]
     else:
-        farmer_id = str(user.get("farmer_id", "")).strip().upper()
-        own_farmers = [
-            item for item in data_manager.farmers
-            if item.farmer_id.strip().upper() == farmer_id and farmer_id
-        ]
-        own_lands = [
-            item for item in data_manager.lands
-            if item.farmer_id.strip().upper() == farmer_id and farmer_id
-        ]
-        own_cultivations = [
-            item for item in data_manager.cultivations
-            if item.farmer_id.strip().upper() == farmer_id and farmer_id
-        ]
-        own_districts = {item.district.casefold() for item in own_farmers}
-        own_weather = [
-            item
-            for item in data_manager.weather_soil
-            if item.district.casefold() in own_districts
-        ]
+        scope = _build_client_scope(user)
+        own_farmers = scope["farmers"]
+        own_lands = scope["lands"]
+        own_cultivations = scope["cultivations"]
+        own_weather = scope["weather_soil"]
+        own_inventory = scope["inventory"]
+        own_report_manager = scope["report_manager"]
         own_yield_summary = analyze_crop_yields(own_cultivations, data_manager.crops)
-        own_inventory = SimpleNamespace(
-            stock_by_crop={
-                code: max(0.0, sum(
-                    float(item.yield_kg)
-                    for item in own_cultivations
-                    if item.crop_code == code
-                ) - sum(
-                    float(order.get("quantity_kg", 0))
-                    for order in data_manager.dispatch_orders
-                    if order.get("owner_id") == user["user_id"]
-                    and order.get("status") in {"Pending", "Approved", "Dispatched"}
-                    and order.get("crop_code") == code
-                ))
-                for code in {item.crop_code for item in own_cultivations}
-            }
-        )
-        own_report_manager = SimpleNamespace(
-            cultivations=own_cultivations,
-            crops=data_manager.crops,
-            weather_soil=own_weather,
-            market_prices=data_manager.market_prices,
-            inventory=own_inventory,
-        )
         payload["farmers"] = [item.to_dict() for item in own_farmers]
         payload["lands"] = [item.to_dict() for item in own_lands]
         payload["cultivations"] = [
@@ -353,8 +382,8 @@ def _build_bootstrap_payload(
         payload["reports"]["crop_report"] = build_crop_wise_report(own_report_manager)
         payload["reports"]["season_report"] = build_season_wise_report(own_report_manager)
         if include_charts:
-            payload["reports"]["charts"] = generate_matplotlib_charts(
-                own_report_manager, tenant_key=str(user["user_id"])
+            payload["reports"]["charts"] = _generate_user_charts(
+                user, own_report_manager
             )
         payload["counts"].update(
             farmers=len(own_farmers),
@@ -832,10 +861,8 @@ def api_auth_login():
             status="Active",
         )
         redirect_to = "/dashboard"
-        include_charts = False
     else:
         redirect_to = "/admin"
-        include_charts = True
 
     return jsonify(
         {
@@ -844,7 +871,7 @@ def api_auth_login():
             "redirect_to": redirect_to,
             "message": f"Welcome back, {user['name']}!",
             "state": _build_bootstrap_payload(
-                include_charts=include_charts, initial_path=redirect_to
+                include_charts=True, initial_path=redirect_to
             ),
         }
     )
@@ -977,7 +1004,9 @@ def api_auth_register():
             "user": user,
             "redirect_to": "/dashboard",
             "message": f"Account created for {user['name']}!",
-            "state": _build_bootstrap_payload(initial_path="/dashboard"),
+            "state": _build_bootstrap_payload(
+                include_charts=True, initial_path="/dashboard"
+            ),
         }
     )
 
@@ -1046,8 +1075,15 @@ def api_private_report_chart(chart_name: str):
     private_key = hashlib.sha256(str(user["user_id"]).encode("utf-8")).hexdigest()
     chart_path = config.CHARTS_DIR / private_key / chart_name
     if not chart_path.is_file():
+        _generate_user_charts(user)
+    if not chart_path.is_file():
         return jsonify({"ok": False, "error": "Report chart not found."}), 404
-    response = send_file(chart_path, mimetype="image/png", conditional=True)
+    chart_bytes = chart_path.read_bytes()
+    response = send_file(
+        io.BytesIO(chart_bytes),
+        mimetype="image/png",
+        download_name=chart_name,
+    )
     response.headers["Cache-Control"] = "private, no-store"
     return response
 
