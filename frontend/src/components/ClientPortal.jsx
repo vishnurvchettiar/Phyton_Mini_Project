@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { postJson } from "../api.js";
 import { useAccessibleFieldLabels } from "../hooks/useAccessibleFieldLabels.js";
+import ReportChart from "./ReportChart.jsx";
 
 export default function ClientPortal({
   data,
@@ -1652,18 +1653,18 @@ export default function ClientPortal({
             <div className="grid-2">
               <div className="dark-card">
                 <h3 style={{ marginTop: 0 }}>Crop Production Chart</h3>
-                <img className="chart-img" src={`/api/reports/charts/${data.reports?.charts?.crop_chart}`} alt="Crop production chart" />
+                <ReportChart title="Crop Production" src={`/api/reports/charts/${data.reports?.charts?.crop_chart}`} alt="Crop production chart" />
               </div>
               <div className="dark-card">
                 <h3 style={{ marginTop: 0 }}>Seasonal Yield Chart</h3>
-                <img className="chart-img" src={`/api/reports/charts/${data.reports?.charts?.season_chart}`} alt="Seasonal yield chart" />
+                <ReportChart title="Seasonal Yield" src={`/api/reports/charts/${data.reports?.charts?.season_chart}`} alt="Seasonal yield chart" />
               </div>
             </div>
 
             {(reportTab === "all" || reportTab === "market") && (
               <div className="dark-card" style={{ marginBottom: "1.25rem" }}>
                 <h3 style={{ marginTop: 0 }}>Market Average Prices Chart</h3>
-                <img className="chart-img" src={`/api/reports/charts/${data.reports?.charts?.market_chart}`} alt="Market price chart" />
+                <ReportChart title="Market Average Prices" src={`/api/reports/charts/${data.reports?.charts?.market_chart}`} alt="Market average price chart" />
               </div>
             )}
 

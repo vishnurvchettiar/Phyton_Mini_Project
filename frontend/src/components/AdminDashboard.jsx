@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { postJson } from "../api.js";
+import ReportChart from "./ReportChart.jsx";
 
 export default function AdminDashboard({
   data,
@@ -650,8 +651,8 @@ export default function AdminDashboard({
 
               {section === "storage" && (
                 <div className="grid-2" style={{ marginBottom: 0 }}>
-                  <img className="chart-img" src={`/api/reports/charts/${data.reports?.charts?.crop_chart}`} alt="Crop chart" />
-                  <img className="chart-img" src={`/api/reports/charts/${data.reports?.charts?.market_chart}`} alt="Market chart" />
+                  <ReportChart title="Crop Production" src={`/api/reports/charts/${data.reports?.charts?.crop_chart}`} alt="Crop production chart" />
+                  <ReportChart title="Market Average Prices" src={`/api/reports/charts/${data.reports?.charts?.market_chart}`} alt="Market average price chart" />
                 </div>
               )}
             </div>

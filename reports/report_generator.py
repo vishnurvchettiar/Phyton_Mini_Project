@@ -157,9 +157,10 @@ def _render_matplotlib_charts(data_manager, tenant_key: str) -> dict[str, str]:
     paths["season_chart"] = "season_production_chart.png"
 
     # 3. Market-wise average price chart
-    market_rows = market_data["by_market"][:8]
+    market_rows = market_data["by_market"]
     market_chart = chart_dir / "market_price_chart.png"
-    fig, ax = plt.subplots(figsize=(7.5, 4.2))
+    market_height = min(16.0, max(4.2, 2.0 + len(market_rows) * 0.42))
+    fig, ax = plt.subplots(figsize=(8.5, market_height))
     if market_rows:
         labels = [r["market_name"] for r in market_rows]
         values = [r["avg_price_per_quintal"] for r in market_rows]
