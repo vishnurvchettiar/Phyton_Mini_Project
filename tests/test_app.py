@@ -271,3 +271,53 @@ def test_end_to_end_client_and_admin_mutations(tmp_path, monkeypatch):
         assert admin.post("/api/inventory/undo").status_code == 200
     finally:
         app_module.data_manager = original_dm
+
+
+def test_client_report_charts_visible_after_signin(tmp_path, monkeypatch):
+    """Client report chart images must load immediately after sign-in and even if cache is empty."""
+    data_tmp = tmp_path / "data"
+    shutil.copytree(config.DATA_DIR, data_tmp)
+    monkeypatch.setattr(config, "DATA_DIR", data_tmp)
+    monkeypatch.setattr(
+        config,
+        "CSV_FILES",
+        {k: data_tmp / p.name for k, p in config.CSV_FILES.items()},
+    )
+    monkeypatch.setattr(config, "JSON_DATA_FILE", data_tmp / "agri_records.json")
+    monkeypatch.setattr(config, "TEXT_SUMMARY_FILE", data_tmp / "agri_summary.txt")
+    monkeypatch.setattr(config, "PICKLE_DATA_FILE", data_tmp / "agri_records.pkl")
+    monkeypatch.setattr(config, "STRUCT_MARKET_FILE", data_tmp / "market_records.bin")
+    monkeypatch.setattr(config, "CLIENT_ACTIVITY_FILE", data_tmp / "client_activity.json")
+    monkeypatch.setattr(config, "DISPATCH_ORDERS_FILE", data_tmp / "dispatch_orders.json")
+    monkeypatch.setattr(config, "USERS_FILE", data_tmp / "users.json")
+
+    charts_tmp = tmp_path / "private_charts"
+    charts_tmp.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(config, "CHARTS_DIR", charts_tmp)
+
+    original_dm = app_module.data_manager
+    app_module.data_manager = AgriDataManager()
+    try:
+        client = app_module.app.test_client()
+        login_resp = client.post(
+            "/api/auth/login",
+            json={"identifier": "arjun.deshmukh@agri.in", "password": "farmer123"},
+        )
+        assert login_resp.status_code == 200
+        charts = login_resp.get_json()["state"]["reports"]["charts"]
+        for key in ("crop_chart", "season_chart", "market_chart"):
+            with client.get(f"/api/reports/charts/{charts[key]}") as img_resp:
+                assert img_resp.status_code == 200, f"Chart {key} failed right after client login"
+                assert img_resp.mimetype == "image/png"
+                assert img_resp.data.startswith(b"\x89PNG\r\n\x1a\n")
+
+        # Even if generated chart files are removed on disk, requesting them regenerates on demand
+        shutil.rmtree(charts_tmp)
+        charts_tmp.mkdir(parents=True, exist_ok=True)
+        for key in ("crop_chart", "season_chart", "market_chart"):
+            with client.get(f"/api/reports/charts/{charts[key]}") as img_resp:
+                assert img_resp.status_code == 200, f"Chart {key} failed on-demand regeneration"
+                assert img_resp.mimetype == "image/png"
+                assert img_resp.data.startswith(b"\x89PNG\r\n\x1a\n")
+    finally:
+        app_module.data_manager = original_dm

@@ -1,7 +1,8 @@
 """Crop-wise, season-wise, and market-wise report builders plus Matplotlib charts."""
 
-import threading
 import hashlib
+import os
+import threading
 
 import matplotlib
 
@@ -99,6 +100,15 @@ def _style_dark_axes(fig, ax, grid_axis: str = "y") -> None:
     ax.grid(axis=grid_axis, linestyle="--", alpha=0.3, color="#34d399")
 
 
+def _save_chart_atomically(fig, target_path) -> None:
+    """Write a PNG figure to a temporary file and atomically replace target_path."""
+    tmp_path = target_path.with_name(
+        f".{target_path.name}.{os.getpid()}.{threading.get_ident()}.tmp"
+    )
+    fig.savefig(tmp_path, format="png", dpi=140, facecolor=fig.get_facecolor())
+    os.replace(tmp_path, target_path)
+
+
 def _render_matplotlib_charts(data_manager, tenant_key: str) -> dict[str, str]:
     """Write PNG charts under the tenant's private report directory."""
     private_key = hashlib.sha256(tenant_key.encode("utf-8")).hexdigest()
@@ -123,7 +133,7 @@ def _render_matplotlib_charts(data_manager, tenant_key: str) -> dict[str, str]:
     ax.tick_params(axis="x", rotation=18)
     _style_dark_axes(fig, ax, grid_axis="y")
     fig.tight_layout()
-    fig.savefig(crop_chart, dpi=140, facecolor=fig.get_facecolor())
+    _save_chart_atomically(fig, crop_chart)
     plt.close(fig)
     paths["crop_chart"] = "crop_yield_chart.png"
 
@@ -142,7 +152,7 @@ def _render_matplotlib_charts(data_manager, tenant_key: str) -> dict[str, str]:
     ax.set_ylabel("Avg Yield (kg / ha)")
     _style_dark_axes(fig, ax, grid_axis="y")
     fig.tight_layout()
-    fig.savefig(season_chart, dpi=140, facecolor=fig.get_facecolor())
+    _save_chart_atomically(fig, season_chart)
     plt.close(fig)
     paths["season_chart"] = "season_production_chart.png"
 
@@ -161,7 +171,7 @@ def _render_matplotlib_charts(data_manager, tenant_key: str) -> dict[str, str]:
     ax.set_xlabel("Avg Price (INR / Quintal)")
     _style_dark_axes(fig, ax, grid_axis="x")
     fig.tight_layout()
-    fig.savefig(market_chart, dpi=140, facecolor=fig.get_facecolor())
+    _save_chart_atomically(fig, market_chart)
     plt.close(fig)
     paths["market_chart"] = "market_price_chart.png"
 
